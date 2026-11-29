@@ -145,11 +145,42 @@ const posterScoreRefs = useRef([])
 const flightAnimations = useRef([])
 const flightLayerRef = useRef(null)
 const [loadedPosters, setLoadedPosters] = useState({})
+const [revealStarted, setRevealStarted] = useState(false)
+const [revealFinished, setRevealFinished] = useState(false)
+const [showResultButtons, setShowResultButtons] = useState(false)
+const [animatedScore, setAnimatedScore] = useState(null)
+const latestDisplayScore = useRef(displayScore)
+latestDisplayScore.current = displayScore
+const posterStart = 300
+const posterInterval = 300
+const requiredPosterPaths = results.filter(r => r.correct === true && r.poster_path).map(r => r.poster_path)
+const allPostersReady = requiredPosterPaths.every(path => loadedPosters[path])
+
+// 이미지 준비와 카드 등장 시점을 분리한다. 최대 2초만 기다린다.
+useEffect(() => {
+  if (skipResultAnimation || revealStarted || !results.length) return
+  if (allPostersReady) {
+    setRevealStarted(true)
+    return
+  }
+  const timer = setTimeout(() => setRevealStarted(true), 2000)
+  return () => clearTimeout(timer)
+}, [allPostersReady, revealStarted, skipResultAnimation, results.length])
 
 useEffect(() => {
-  if (skipResultAnimation) return
+  if (skipResultAnimation || !revealStarted) return
 
+  setAnimatedScore(latestDisplayScore.current || 0)
   const timers = []
+  const frames = new Set()
+  let cancelled = false
+  const queueFrame = callback => {
+    const id = requestAnimationFrame(now => {
+      frames.delete(id)
+      if (!cancelled) callback(now)
+    })
+    frames.add(id)
+  }
   const animations = flightAnimations.current
 
   results.forEach((r, i) => {
@@ -247,7 +278,7 @@ const countUp = (now) => {
 
   if (diff > 0) {
 
-    setDisplayScore(prev => prev + diff)
+    setAnimatedScore(prev => (prev ?? 0) + diff)
 
     addedScore = nextAdded
 
@@ -255,13 +286,13 @@ const countUp = (now) => {
 
   if (progress < 1) {
 
-    requestAnimationFrame(countUp)
+    queueFrame(countUp)
 
   }
 
 }
 
-requestAnimationFrame(countUp)
+queueFrame(countUp)
 
         const pulse = target.animate([
           { transform: 'scale(1)' },
@@ -277,17 +308,25 @@ requestAnimationFrame(countUp)
 
       animation.oncancel = () => el.remove()
 
-    }, 650 + i * 220)
+    }, posterStart + 350 + i * posterInterval)
 
     timers.push(timer)
   })
 
+  timers.push(setTimeout(() => setShowResultButtons(true),
+    posterStart + Math.max(0, results.length - 1) * posterInterval))
+
+  timers.push(setTimeout(() => setRevealFinished(true),
+    posterStart + 350 + Math.max(0, results.length - 1) * posterInterval + 1750))
+
   return () => {
+    cancelled = true
+    frames.forEach(cancelAnimationFrame)
     timers.forEach(clearTimeout)
     animations.forEach(a => a.cancel())
     animations.length = 0
   }
-}, [results, skipResultAnimation, setDisplayScore])
+}, [results, skipResultAnimation, revealStarted])
   
 
   const safeUsers = Array.isArray(users) ? users : []
@@ -434,7 +473,7 @@ const sortedRanking = [...patchedRanking].sort(
               ? skin.colors.resultTotalScoreShadow
               : 'none',
           }}>
-            {(displayScore || 0).toLocaleString()}점
+            {((skipResultAnimation || revealFinished ? displayScore : (animatedScore ?? displayScore)) || 0).toLocaleString()}점
           </div>
 
           <div style={{
@@ -445,6 +484,7 @@ const sortedRanking = [...patchedRanking].sort(
           }}>
             <button
               onClick={async () => {
+                if (!skipResultAnimation && !revealFinished) return
                 playSound('click')
                 onOpenRanking()
               }}
@@ -598,14 +638,6 @@ const sortedRanking = [...patchedRanking].sort(
                   }
                   const isCorrect = r.correct === true
                   const isRevealed = isCorrect || showAnswers.includes(r.id)
-                  const isPosterReady =
-
-                  !isRevealed ||
-
-                  !r.poster_path ||
-
-                  loadedPosters[r.poster_path]
-
                   const hasMovieInfo =
                     r.tmdb_id ||
                     r.poster_path ||
@@ -638,18 +670,16 @@ const sortedRanking = [...patchedRanking].sort(
                         minWidth: 0,
                         aspectRatio: '2 / 3',
 
-                        // 포스터 순차 등장 효과
-                        visibility: isPosterReady ? 'visible' : 'hidden',
+                        // 모든 카드가 동일한 기준 시각부터 Q1~Q5 순서로 등장
+                        visibility: skipResultAnimation || revealStarted ? 'visible' : 'hidden',
                         opacity: skipResultAnimation ? 1 : 0,
-
-                        animation: skipResultAnimation
+                        animation: skipResultAnimation || !revealStarted
                           ? 'none'
                           : 'posterSlam 0.22s ease-out both, posterImpact 1.8s ease-in-out forwards',
-                          
-
-                        animationDelay: skipResultAnimation
+                        animationDelay: skipResultAnimation || !revealStarted
                           ? '0s'
-                          : `${0.3 + i * 0.22}s, ${0.52 + i * 0.22}s`,
+                          : `${(posterStart + i * posterInterval) / 1000}s, ${(posterStart + 220 + i * posterInterval) / 1000}s`,
+                        pointerEvents: skipResultAnimation || revealFinished ? 'auto' : 'none',
 
                         transformOrigin: 'center center',
 
@@ -690,7 +720,8 @@ const sortedRanking = [...patchedRanking].sort(
 
                         }}
 
-                        onError={() => {
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none'
 
                           setLoadedPosters(prev => ({
 
@@ -902,7 +933,7 @@ const sortedRanking = [...patchedRanking].sort(
         </div>
 
         {/* 하단 영역 */}
-        {visibleResults >= results.length && (
+        {(skipResultAnimation || showResultButtons) && (
           <div style={{
             flexShrink: 0,
             padding: '12px 20px calc(10px + env(safe-area-inset-bottom))',

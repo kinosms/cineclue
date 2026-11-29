@@ -348,7 +348,7 @@ export const MODE_SKINS = {
 
         failMessageShadow: '0 2px 3px rgba(0,0,0,.95)',
 
-        hintText: '#414655',
+        hintText: '#14161c',
 
         hintShadow: 'none',
 
