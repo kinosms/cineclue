@@ -125,6 +125,17 @@ const genreImages = {
 
 }
 
+  const rawGenres = Array.isArray(profileStats?.genreStats) ? profileStats.genreStats : []
+  const displayGenres = rawGenres
+    .filter(g => g && typeof g.genre === 'string' && g.genre.trim())
+    .map(g => ({ ...g, percent: Math.max(0, Math.min(100, Number(g.percent) || 0)) }))
+    .sort((a, b) => b.percent - a.percent)
+    .slice(0, 3)
+  for (const genre of ['액션', '로맨스', 'SF']) {
+    if (displayGenres.length >= 3) break
+    if (!displayGenres.some(g => g.genre === genre)) displayGenres.push({ genre, percent: 0 })
+  }
+
   const isLoading = !profileStats && !profileLoadError
   if (!showProfile) return null
 
@@ -588,13 +599,7 @@ const genreImages = {
                   padding: '4px 12px'
                 }}>
 
-                  {[...(profileStats?.genreStats || []),
-                    ...['액션', '로맨스', 'SF']
-                      .filter(genre => !(profileStats?.genreStats || []).some(g => g.genre === genre))
-                      .map(genre => ({ genre, percent: 0 }))]
-                    .sort((a, b) => b.percent - a.percent)
-                    .slice(0, 3)
-                    .map((g, i) => {
+                  {displayGenres.map((g, i) => {
 
                       const [lightColor, darkColor] =
                         genreColors[g.genre] ||
