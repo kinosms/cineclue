@@ -372,16 +372,17 @@ const sortedRanking = [...patchedRanking].sort(
         {/* 상단 영역 */}
         <div style={{
           flexShrink: 0,
-          paddingTop: 12,
+          paddingTop: 4,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center'
         }}>
 
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 4 }}>
           <div style={{
             position: 'relative',
-            width: 66,
-            height: 66,
+            width: 42,
+            height: 42,
             borderRadius: '50%',
             background: isHorrorParty
               ? 'rgba(25,25,25,.55)'
@@ -399,63 +400,21 @@ const sortedRanking = [...patchedRanking].sort(
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            marginBottom: 10
+            flexShrink: 0
           }}>
-            <div
-              onClick={async () => {
-                playSound('click')
-                if (!authUser) {
-                  showAppToast('로그인 후 이용 가능합니다')
-                  return
-                }
-                setProfileStats(null)
-                setProfileUser(currentUser)
-                setAnimateStats(false)
-                const profile = await getProfileStats(
-                  supabase,
-                  currentUser.userId
-                )
-                setProfileStats(profile)
-                requestAnimationFrame(() => {
-                  setAnimateStats(true)
-                })
-                setShowProfile(true)
-              }}
-              style={{ cursor: 'pointer' }}
-            >
-              <svg viewBox="0 0 80 80" style={{ width: 68, height: 68 }}>
+            <div>
+              <svg viewBox="0 0 80 80" style={{ width: 42, height: 42, display: 'block' }}>
                 {char?.svg?.props?.children}
               </svg>
             </div>
 
-            {/* 🔥 프로필 배지 */}
-            <div style={{
-              position: 'absolute',
-              right: -2,
-              bottom: 6,
-              width: 22,
-              height: 22,
-              borderRadius: '50%',
-              background: '#fff8f9',
-              border: '1.5px solid #e8e4dd',
-              boxShadow: `
-                        0 0 0 3px rgba(255,107,122,0.10),
-                        0 4px 12px rgba(255,107,122,0.12)`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '0.72rem',
-              boxShadow: '0 2px 6px rgba(0,0,0,0.08)'
-            }}>
-              📊
-            </div>
           </div>
 
           <div style={{
             fontSize: '0.8rem',
             fontWeight: 700,
             color: skin.colors.resultName,
-            marginBottom: 6,
+            marginBottom: 0,
             textShadow: (isPeriodSkin || isKorea || selGrade === 'anime' || selGrade === 'thriller')
               ? skin.colors.resultNameShadow
               : isSciFi
@@ -463,6 +422,8 @@ const sortedRanking = [...patchedRanking].sort(
                 : 'none',
           }}>
             {nickname}
+          </div>
+
           </div>
 
           <div ref={totalScoreRef} style={{

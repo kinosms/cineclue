@@ -588,7 +588,10 @@ const genreImages = {
                   padding: '4px 12px'
                 }}>
 
-                  {[...(profileStats?.genreStats || [])]
+                  {[...(profileStats?.genreStats || []),
+                    ...['액션', '로맨스', 'SF']
+                      .filter(genre => !(profileStats?.genreStats || []).some(g => g.genre === genre))
+                      .map(genre => ({ genre, percent: 0 }))]
                     .sort((a, b) => b.percent - a.percent)
                     .slice(0, 3)
                     .map((g, i) => {
@@ -630,10 +633,7 @@ const genreImages = {
                             alignItems: 'center',
                             gap: 7,
                             padding: '9px 0',
-                            borderBottom: i < Math.min(
-                              profileStats?.genreStats?.length || 0,
-                              3
-                            ) - 1
+                            borderBottom: i < 2
                               ? '1px solid #E5E0EE'
                               : 'none'
                           }}
