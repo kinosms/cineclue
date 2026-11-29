@@ -3,7 +3,7 @@ const makeSkin = (key, options = {}) => {
   return {
     key,
     className: options.className || `skin-${key}`,
-    background: `/skins/${assetKey}/background.webp`,
+    background: `/skins/${options.backgroundKey || assetKey}/background.webp`,
     bgm: options.bgm || null,
     hints: Array.from(
       { length: 5 },
@@ -67,10 +67,137 @@ const makeSkin = (key, options = {}) => {
   };
 };
 
+// 기간 모드: 배경과 컬러는 개별 관리, 버튼과 힌트는 default 공유
+const makePeriodSkin = (key, backgroundKey, colors = {}) => makeSkin(key, {
+  assetKey: 'default',
+  backgroundKey,
+  className: 'skin-default',
+  colors: {
+    headerBg: 'rgba(15, 18, 35, 0.92)',
+    headerBorder: '1px solid rgba(255,255,255,.25)',
+    headerBlur: 'blur(8px)',
+    point: '#FFFFFF',
+    resultTitle: '#FFFFFF',
+    resultTitleShadow: '0 2px 4px rgba(0,0,0,.95)',
+    reportText: '#FFFFFF',
+    reportShadow: '0 2px 4px rgba(0,0,0,.95)',
+    failMessageText: '#FFFFFF',
+    failMessageShadow: '0 2px 4px rgba(0,0,0,.95)',
+    resultName: '#FFFFFF',
+    resultNameShadow: '0 2px 4px rgba(0,0,0,.95)',
+    resultTotalScore: '#FFFFFF',
+    resultTotalScoreShadow: '0 2px 4px rgba(0,0,0,.95)',
+    ...colors,
+  },
+});
+
 export const MODE_SKINS = {
   default: makeSkin('default', {
     className: 'skin-default',
   }),
+
+  '2020s': makePeriodSkin('2020s', '2020s', {
+    headerBg: 'rgba(15, 18, 35, 0.92)',
+    point: '#FF8E9E',
+    resultTotalScore: '#FFB0BC',
+    headerBorder: '1px solid rgba(140,160,255,.25)',
+  }),
+
+  '2010s': makePeriodSkin('2010s', '2010s', {
+    headerBg: 'rgba(38, 19, 10, 0.95)',
+    headerBorder: '1px solid rgba(255,190,110,.35)',
+
+    point: '#FFD29A',
+
+    resultTitle: '#FFFFFF',
+    resultTitleShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    reportText: '#FFFFFF',
+    reportShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    failMessageText: '#FFF4E5',
+    failMessageShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    resultName: '#FFFFFF',
+    resultNameShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    resultTotalScore: '#FFD29A',
+    resultTotalScoreShadow: '0 2px 4px rgba(0,0,0,.95)',
+}),
+
+  '2000s': makePeriodSkin('2000s', '2000s', {
+    headerBg: 'rgba(10, 29, 40, 0.95)',
+    headerBorder: '1px solid rgba(130,190,220,.35)',
+
+    point: '#A8DFFF',
+
+    resultTitle: '#FFFFFF',
+    resultTitleShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    reportText: '#E0F2FF',
+    reportShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    failMessageText: '#E0F2FF',
+    failMessageShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    resultName: '#FFFFFF',
+    resultNameShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    resultTotalScore: '#A8DFFF',
+    resultTotalScoreShadow: '0 2px 4px rgba(0,0,0,.95)',
+}),
+
+  '1990s': makePeriodSkin('1990s', '1990s', {
+    headerBg: 'rgba(35, 27, 32, 0.95)',
+    headerBorder: '1px solid rgba(255,120,170,.35)',
+
+    resultTitle: '#FFFFFF',
+    resultTitleShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    reportText: '#FFFFFF',
+    reportShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    failMessageText: '#FFFFFF',
+    failMessageShadow: '0 2px 4px rgba(0,0,0,.95)',
+}),
+
+  'old': makePeriodSkin('old', 'classic', {
+    point: '#FFE0A3',
+
+    resultTitle: '#FFF8E7',
+
+    resultTitleShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    reportText: '#FFFFFF',
+
+    reportShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    failMessageText: '#FFF8E7',
+
+    failMessageShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    resultName: '#FFFFFF',
+
+    resultNameShadow: '0 2px 4px rgba(0,0,0,.95)',
+
+    resultTotalScore: '#FFE0A3',
+
+    resultTotalScoreShadow: '0 2px 4px rgba(0,0,0,.95)',
+  }),
+
+  'all': makePeriodSkin('all', 'all', {
+    headerBg: 'rgba(25, 25, 25, 0.95)',
+    headerBorder: '1px solid rgba(255,210,0,.35)',
+
+    resultTitle: '#FFFFFF',
+    resultTitleShadow: '0 1px 4px rgba(0,0,0,1)',
+
+    reportText: '#202020',
+    reportShadow: 'none',
+
+    failMessageText: '#FFFFFF',
+    failMessageShadow: '0 1px 4px rgba(0,0,0,1)',
+}),
 
   horror: makeSkin('horror', {
     className: 'skin-horror',
@@ -117,7 +244,7 @@ export const MODE_SKINS = {
     resultTitle: '#00E5FF',
     text: '#FFFFFF',
     point: '#00D9F5',
-    buttonText: '#111111',
+    buttonText: '#39FF14',
     hintText: '#FFFFFF',
     hintShadow: '0 2px 6px rgba(0,0,0,.95)',
     hintNumberBg: '#073c45',
@@ -136,7 +263,7 @@ export const MODE_SKINS = {
     resultFailText: '#94A3B8',
     resultScoreText: '#00E5FF',
     resultScoreFail: '#94A3B8',
-    resultButtonText: '#111111',
+    resultButtonText: '#39FF14',
     reportText: '#00D9F5',
     reportShadow: '0 2px 5px rgba(0,0,0,.95)',
 
@@ -149,12 +276,15 @@ export const MODE_SKINS = {
       className: 'skin-korea',
       individualAnswerSelected: true,
       colors: {
-        headerBg: 'rgba(65, 43, 26, 0.92)',
-        headerBorder: '1px solid rgba(190,145,85,.45)',
+        headerBg: 'rgba(33, 19, 47, 0.92)',
+
+        headerBorder: '1px solid rgba(166,139,96,.45)',
+
         headerBlur: 'blur(8px)',
-        resultTitle: '#5C351D',
+
         text: '#2b2218',
-        point: '#9E3528',
+
+        point: '#FFD580',
         buttonText: '#2b2218',
         hintText: '#2b2218',
         hintShadow: 'none',
@@ -165,12 +295,12 @@ export const MODE_SKINS = {
         nextHintShadow: 'none',
         reportText: '#FFFFFF',
         reportShadow: '0 2px 5px rgba(0,0,0,.95)',
-        resultName: '#000000',
-        resultNameShadow: '0 1px 1px rgba(93, 88, 88, 0.85)',
+        resultName: '#FFF1D6',
+        resultNameShadow: '0 2px 2px rgba(0,0,0,.85)',
         resultTitle: '#FFF3D6',
         resultTitleShadow: '0 2px 4px rgba(0,0,0,.95), 0 0 8px rgba(0,0,0,.65)',
-        resultTotalScore: '#031602',
-        resultTotalScoreShadow: '0 1px 1px rgba(131, 126, 126, 0.75)',
+        resultTotalScore: '#FFD580',
+        resultTotalScoreShadow: '0 2px 2px rgba(0,0,0,.85)',
         resultCardBg: '#f3e2c4',
         resultCardBorder: '1.5px solid #a98253',
         resultCardGlow: '0 4px 12px rgba(60,35,15,.18)',
@@ -214,9 +344,9 @@ export const MODE_SKINS = {
 
         buttonText: '#343B48',
 
-        failMessageText: '#F5F5F5',
+        failMessageText: '#FFF5D6',
 
-        failMessageShadow: '0 2px 5px rgba(0,0,0,.95)',
+        failMessageShadow: '0 2px 3px rgba(0,0,0,.95)',
 
         hintText: '#414655',
 
@@ -234,13 +364,15 @@ export const MODE_SKINS = {
 
         rankingButtonText: '#343B48',
 
-        resultTitle: '#343B48',
+        resultTitle: '#FFFFFF',
+
+        resultTitleShadow: '0 2px 3px rgba(0,0,0,.9)',
 
         resultName: '#FFFFFF',
 
-        resultTotalScore: '#243447',
+        resultTotalScore: '#A8D8FF',
 
-        resultTotalScoreShadow: '0 1px 3px rgba(255,255,255,.75)',
+        resultTotalScoreShadow: '0 2px 3px rgba(0,0,0,.9)',
 
         resultCardBg: 'rgba(245,248,252,.94)',
 
@@ -262,9 +394,9 @@ export const MODE_SKINS = {
 
         resultButtonText: '#343B48',
 
-        reportText: '#F5F5F5',
+        reportText: '#FFFFFF',
 
-        reportShadow: '0 2px 5px rgba(0,0,0,.95)',
+        reportShadow: '0 2px 3px rgba(0,0,0,.95)',
 
         movieInfoBg: 'rgba(239, 237, 230, 0.96)',
 
@@ -290,7 +422,7 @@ export const MODE_SKINS = {
 
       colors: {
 
-        headerBg: 'rgba(30, 43, 28, 0.90)',
+        headerBg: '#3D1515',
 
         headerBorder: '1px solid rgba(178,160,105,.35)',
 
@@ -304,7 +436,7 @@ export const MODE_SKINS = {
 
         failMessageShadow: '0 2px 5px rgba(0,0,0,.85)',
 
-        reportText: '#F4E8CD',
+        reportText: '#FFF5E5',
         reportShadow: '0 2px 5px rgba(0,0,0,.95)',
 
         point: '#F2D58A',
@@ -390,7 +522,7 @@ export const MODE_SKINS = {
         failMessageText: '#F2E8D8',
         failMessageShadow: '0 2px 5px rgba(0,0,0,.95)',
 
-        reportText: '#F4E8CD',
+        reportText: '#FFFFFF',
         reportShadow: '0 2px 5px rgba(0,0,0,.95)',
 
         point: '#E9B66C',

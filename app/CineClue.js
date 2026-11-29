@@ -10,12 +10,12 @@ import ModeScreen from '../components/ModeScreen'
 import LoginModal from '../components/LoginModal'
 import QuizScreen from '../components/QuizScreen'
 import ResultScreen from '../components/ResultScreen'
+import RankingScreen from '../components/RankingScreen'
 import CastingQuiz from '../components/CastingQuiz'
 import Collection from '../components/Collection'
 import MovieFlipCard from '../components/MovieFlipCard'
 import ProfileModal from '../components/ProfileModal'
 import { Capacitor } from '@capacitor/core'
-import MyProfileModal from '../components/MyProfileModal'
 import ReviveOverlay from '../components/ReviveOverlay'
 import {
   playSound,
@@ -1376,15 +1376,6 @@ async function completeAccountMerge(user) {
     '설정',
 
     '버전정보',
-
-    ...(ENABLE_SOCIAL_LOGIN
-
-      ? [authUser && !authUser.is_anonymous ? '로그아웃' : '로그인']
-
-      : []),
-
-    '프로필'
-
   ]
 
   const logout = async () => {
@@ -1807,6 +1798,22 @@ function restoreAppSnapshot(options = {}) {
   }
 
 
+  const [homeProfileStats, setHomeProfileStats] = useState(null)
+  const isHomeProfile = settingsPage === '프로필' && !!currentUser
+
+  useEffect(() => {
+    if (!isHomeProfile || !currentUser?.userId) return
+    let cancelled = false
+    setHomeProfileStats(null)
+    getProfileStats(supabase, currentUser.userId)
+      .then(stats => { if (!cancelled) setHomeProfileStats(stats) })
+      .catch(error => {
+        console.error(error)
+        if (!cancelled) showAppToast('프로필 통계를 불러오지 못했습니다')
+      })
+    return () => { cancelled = true }
+  }, [isHomeProfile, currentUser?.userId])
+
   const currentUserId = currentUser?.userId
   const lives = currentUser?.lives ?? 20
   const isDead = currentUser?.isDead ?? false
@@ -1817,6 +1824,16 @@ function restoreAppSnapshot(options = {}) {
   const [nickname, setNickname] = useState('')
   const [collectionTargetUserId, setCollectionTargetUserId] = useState(null)
   const [ranking, setRanking] = useState([])
+  const [rankingOrigin, setRankingOrigin] = useState(null)
+  const [rankingLoading, setRankingLoading] = useState(false)
+  async function openRanking(origin) {
+    setRankingOrigin(origin)
+    setRankingLoading(true)
+    try { setRanking(await loadRanking({ supabase })) }
+    finally { setRankingLoading(false) }
+  }
+  useEffect(() => { setRankingOrigin(null) }, [screen])
+
 
     async function loadRanking({ supabase } = {}) {
 
@@ -5884,6 +5901,14 @@ useEffect(() => {
 
         <ModeScreen
 
+          CharAvatar={CharAvatar}
+
+          currentUser={currentUser}
+
+          lives={lives}
+
+          onOpenRanking={() => openRanking('grade')}
+
           playClick={playClick}
 
           setQuizMode={setQuizMode}
@@ -6084,6 +6109,7 @@ useEffect(() => {
       {screen === 'result' && (
 
         <ResultScreen
+          onOpenRanking={() => openRanking('result')}
           users={users}
           selChar={selChar}
           results={results}
@@ -6170,6 +6196,17 @@ useEffect(() => {
 
       )}
 
+
+      {rankingOrigin && screen === rankingOrigin && (
+        <RankingScreen ranking={ranking} currentUser={currentUser} LEVEL_TITLES={LEVEL_TITLES}
+          selGrade={rankingOrigin === 'result' ? selGrade : 'default'}
+          displayScore={rankingOrigin === 'result' ? score : (ranking.find(r => String(r.user_id) === String(currentUser?.userId))?.score ?? currentUser?.score ?? 0)}
+          CHARS={CHARS} CharAvatar={CharAvatar} authUser={authUser}
+          showAppToast={showAppToast} setProfileStats={setProfileStats}
+          setProfileUser={setProfileUser} setAnimateStats={setAnimateStats}
+          getProfileStats={getProfileStats} supabase={supabase} setShowProfile={setShowProfile}
+          loading={rankingLoading} onClose={() => setRankingOrigin(null)} />
+      )}
 
       {screen === 'collection' && (
 
@@ -6272,27 +6309,14 @@ useEffect(() => {
         </div>
       )}
 
-     {settingsPage === '프로필' && (
-        <MyProfileModal
-          currentUser={currentUser}
-          LEVEL_TITLES={LEVEL_TITLES}
-          CharAvatar={CharAvatar}
-          CHARS={CHARS}
-          onClose={() => setSettingsPage(null)}
-          onChangeCharacter={async charId => {
-            await updateMyProfile({ charId })
-          }}
-          onChangeNickname={async nickname => {
-            await updateMyProfile({ nickname })
-          }}
-        />
-      )}
-
-
       <ProfileModal
 
-        showProfile={showProfile}
-        setShowProfile={setShowProfile}
+        showProfile={isHomeProfile || showProfile}
+        editable={isHomeProfile}
+        CHARS={CHARS}
+        onChangeCharacter={charId => updateMyProfile({ charId })}
+        onChangeNickname={nickname => updateMyProfile({ nickname })}
+        setShowProfile={isHomeProfile ? () => setSettingsPage(null) : setShowProfile}
 
         movieCard={movieCard}
         showMovieCard={showMovieCard}
@@ -6301,10 +6325,10 @@ useEffect(() => {
         movieCardFlipped={movieCardFlipped}
         setMovieCardFlipped={setMovieCardFlipped}
 
-        profileUser={profileUser}
-        profileStats={profileStats}
+        profileUser={isHomeProfile ? currentUser : profileUser}
+        profileStats={isHomeProfile ? homeProfileStats : profileStats}
 
-        animateStats={animateStats}
+        animateStats={isHomeProfile ? !!homeProfileStats : animateStats}
 
         LEVEL_TITLES={LEVEL_TITLES}
 

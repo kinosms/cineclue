@@ -32,10 +32,105 @@ export default function ModeScreen(props) {
     setBgmOn,
     sfxOn,
     setSfxOn,
-    screen
+    screen,
+    CharAvatar,
+    currentUser,
+    lives,
+    onOpenRanking
   } = props
 
   const startingRef = useRef(false)
+  const menuButtonStyle = {
+
+  position: 'relative',
+
+  width: '100%',
+
+  height: 70,
+
+  display: 'flex',
+
+  flexDirection: 'column',
+
+  alignItems: 'center',
+
+  justifyContent: 'center',
+
+  border: 'none',
+
+  background: 'transparent',
+
+  cursor: 'pointer',
+
+  padding: 0,
+
+  gap: 4
+
+}
+
+const menuLabelStyle = {
+
+  fontSize: 12,
+
+  fontWeight: 600,
+
+  color: '#E5E7EB',
+
+  lineHeight: '16px',
+
+  whiteSpace: 'nowrap'
+
+}
+
+const menuIconStyle = {
+
+  width: 48,
+
+  height: 48,
+
+  objectFit: 'contain',
+
+  flexShrink: 0
+
+}
+
+const menuBadgeStyle = {
+
+  position: 'absolute',
+
+  right: 0,
+
+  bottom: 20,
+
+  minWidth: 17,
+
+  height: 17,
+
+  padding: '0 4px',
+
+  boxSizing: 'border-box',
+
+  borderRadius: 999,
+
+  background: '#C62828',
+
+  border: '1px solid #FFD36A',
+
+  color: '#FFFFFF',
+
+  fontSize: '0.65rem',
+
+  fontWeight: 900,
+
+  display: 'flex',
+
+  alignItems: 'center',
+
+  justifyContent: 'center',
+
+  whiteSpace: 'nowrap'
+
+}
 
 async function handleModeStart(m) {
 
@@ -107,175 +202,45 @@ async function handleModeStart(m) {
 
         }}>
 
-          {/* 컬렉션 */}
-          <div style={{
+          {/* 홈 상단 메뉴 */}
+<div style={{
 
-            display:'flex',
+  display: 'grid',
 
-            alignItems:'center',
+  gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
 
-            justifyContent:'space-between',
+  alignItems: 'center',
 
-            marginBottom:30,
+  gap: 8,
 
-            flexShrink: 0,
+  marginBottom: 12,
 
-            paddingLeft:4,
+  paddingBottom: 12,
 
-            gap:10
+  borderBottom: '1px solid rgba(255, 255, 255, 0.18)',
 
-          }}>
+  flexShrink: 0
 
-            <div style={{
+}}>
 
-              fontSize:'0.72rem',
+  {/* 프로필 */}
+  <button
+    aria-label="프로필"
+    onClick={() => {
+      playSound('click')
 
-              fontWeight:700,
+      if (!currentUser) {
+        showAppToast('프로필을 불러오는 중입니다')
+        return
+      }
 
-              color:'#b8b8b8',
-
-              letterSpacing:'0.12em'
-
-            }}>
-              퀴즈 모드를 선택하세요.
-            </div>
-
-            {/* RIGHT */}
-
-              <div style={{
-
-                display:'flex',
-
-                alignItems:'center',
-
-                gap:20
-
-              }}>
-
-                {/* 트로피 */}
-<button
-  aria-label="트로피"
-  onClick={() => {
-    showAppToast('준비중입니다')
-  }}
-  style={{
-    position: 'relative',
-    width: 46,
-    height: 46,
-    padding: 0,
-    border: 'none',
-    background: 'transparent',
-    flexShrink: 0,
-    cursor: 'pointer'
-  }}
->
-  <img
-    src="/icons/trophy.webp"
-    alt=""
-    style={{
-      width: '100%',
-      height: '100%',
-      objectFit: 'contain'
+      setSettingsPage('프로필')
     }}
-  />
+    style={menuButtonStyle}
+  >
+    <div style={{
 
-  {/* 트로피 획득 개수 */}
-  <span style={{
-    position: 'absolute',
-    right: -2,
-    bottom: 0,
-    minWidth: 18,
-    height: 18,
-    padding: '0 3px',
-    boxSizing: 'border-box',
-    borderRadius: 999,
-    background: '#C62828',
-    border: '1px solid #FFD36A',
-    color: '#FFFFFF',
-    fontSize: '0.65rem',
-    fontWeight: 900,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center'
-  }}>
-    0
-  </span>
-</button>
-
-                {/* 컬렉션 */}
-<button
-  aria-label="컬렉션"
-  onClick={() => {
-    playSound('click')
-
-    if (!authUser) {
-      showAppToast('로그인 후 이용 가능합니다')
-      return
-    }
-
-    setCollectionReturnScreen('grade')
-    setScreen('collection')
-  }}
-  style={{
-    position: 'relative',
-    width: 58,
-    height: 46,
-    padding: 0,
-    border: 'none',
-    background: 'transparent',
-    flexShrink: 0,
-    cursor: 'pointer'
-  }}
->
-  <img
-
-    src="/icons/collection.webp"
-
-    alt=""
-
-    style={{
-
-        width: '100%',
-
-        height: '100%',
-
-        objectFit: 'contain',
-
-        transform: 'translateY(-5px)'
-
-    }}
-
-  />
-
-  {/* 컬렉션 획득 개수 */}
-
-  <span style={{
-
-      position: 'absolute',
-
-      right: -2,
-
-      bottom: 0,
-
-      minWidth: 18,
-
-      height: 18,
-
-      padding: '0 3px',
-
-      boxSizing: 'border-box',
-
-      borderRadius: 999,
-
-      background: '#C62828',
-
-      border: '1px solid #FFD36A',
-
-      color: '#FFFFFF',
-
-      fontSize: '0.65rem',
-
-      fontWeight: 900,
+      height: 48,
 
       display: 'flex',
 
@@ -283,44 +248,163 @@ async function handleModeStart(m) {
 
       justifyContent: 'center'
 
-  }}>
+    }}>
+
+      <CharAvatar
+
+        charId={currentUser?.charId}
+
+        size={42}
+
+      />
+
+    </div>
+
+    <span style={menuBadgeStyle}>
+
+      ♥ {lives ?? 20}
+
+    </span>
+
+    <span style={menuLabelStyle}>
+
+      프로필
+
+    </span>
+
+  </button>
+ 
+
+  {/* 컬렉션 */}
+  <button
+    aria-label="컬렉션"
+    onClick={() => {
+      playSound('click')
+
+      if (!authUser) {
+        showAppToast('로그인 후 이용 가능합니다')
+        return
+      }
+
+      setCollectionReturnScreen('grade')
+      setScreen('collection')
+    }}
+    style={menuButtonStyle}
+  >
+    <img
+
+      src="/icons/collection.webp"
+
+      alt=""
+
+      style={{
+
+        ...menuIconStyle,
+
+        width: 64,
+
+        transform: 'scale(1.15)'
+
+      }}
+
+    />
+
+    <span style={menuBadgeStyle}>
 
       {authUser ? (posterCount || 0) : 0}
 
-  </span>
-</button>
+    </span>
 
-                  <SettingsMenu
+    <span style={menuLabelStyle}>
 
-                    showSettings={showSettings}
+      컬렉션
 
-                    setShowSettings={setShowSettings}
+    </span>
 
-                    menuItems={menuItems}
+  </button>
 
-                    settingsPage={settingsPage}
+  {/* 트로피 */}
+  <button
+    aria-label="트로피"
+    onClick={() => {
+      playSound('click')
+      showAppToast('준비중입니다')
+    }}
+    style={menuButtonStyle}
+  >
+    <img
 
-                    setSettingsPage={setSettingsPage}
+      src="/icons/trophy.webp"
 
-                    setShowLogin={setShowLogin}
+      alt=""
 
-                    logout={logout}
+      style={menuIconStyle}
 
-                    bgmOn={bgmOn}
+    />
 
-                    setBgmOn={setBgmOn}
+    <span style={menuBadgeStyle}>
 
-                    sfxOn={sfxOn}
+      0
 
-                    setSfxOn={setSfxOn}
+    </span>
 
-                    screen={screen}
+    <span style={menuLabelStyle}>
 
-                  />
+      트로피
 
-              </div>
+    </span>
 
-            </div>
+  </button>
+
+  {/* 랭킹 */}
+  <button
+    aria-label="랭킹"
+    onClick={() => {
+      playSound('click')
+      onOpenRanking()
+    }}
+    style={{
+
+  ...menuButtonStyle
+
+}}
+  >
+    <img
+
+      src="/icons/ranking.webp"
+
+      alt=""
+
+      style={menuIconStyle}
+
+    />
+
+    <span style={menuLabelStyle}>
+
+      랭킹
+
+    </span>
+
+  </button>
+
+  {/* 설정 */}
+  <SettingsMenu
+    showSettings={showSettings}
+    setShowSettings={setShowSettings}
+    menuItems={menuItems}
+    settingsPage={settingsPage}
+    setSettingsPage={setSettingsPage}
+    setShowLogin={setShowLogin}
+    logout={logout}
+    bgmOn={bgmOn}
+    setBgmOn={setBgmOn}
+    sfxOn={sfxOn}
+    setSfxOn={setSfxOn}
+    screen={screen}
+    largeIcon={true}
+  />
+
+</div>
 
           {/* 게임모드 스크롤 영역 */}
           <div style={{

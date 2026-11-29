@@ -21,6 +21,7 @@ export default function ResultScreen(props) {
     AppLayout,
     displayScore,
     setDisplayScore,
+    onOpenRanking,
     resultView,
     setResultView,
     isLevelCompleted,
@@ -68,24 +69,14 @@ export default function ResultScreen(props) {
   } = props
 
 
-  const HORROR_SKIN = {
-
-  background: "/skins/horror/background.webp",
-
-  buttons: {
-
-    nextQuiz: "/skins/horror/btn_next_quiz.webp",
-    nextHint: "/skins/horror/btn_next_hint.webp",
-
-  }
-
-}
 
 
   const isHorrorParty = selGrade === 'horror'
   const isSciFi = selGrade === 'sf'
   const isKorea = selGrade === 'kr'
   const skin = getModeSkin(selGrade)
+  const isPeriodSkin = ['1990s', '2000s', '2010s', '2020s', 'old', 'all'].includes(skin.key)
+  const hasCustomBackground = skin.key !== 'default'
   const isDefaultSkin = ![
     'sf', 'kr', 'anime', 'thriller', 'hk', 'horror'
   ].includes(selGrade)
@@ -356,14 +347,10 @@ const sortedRanking = [...patchedRanking].sort(
           overflow: 'hidden',
 
           background: isHorrorParty
-
             ? `linear-gradient(rgba(0,0,0,.30), rgba(0,0,0,.55)), url(${skin.background}) center / cover no-repeat`
-
-            : isDefaultSkin
-
-              ? '#F7EBDD'
-
-              : `url(${skin.background}) center / cover no-repeat`,
+            : hasCustomBackground
+              ? `url(${skin.background}) center / cover no-repeat`
+              : '#F7EBDD',
 
           display: 'flex',
 
@@ -380,7 +367,7 @@ const sortedRanking = [...patchedRanking].sort(
       >
 
         {/* 디폴트 스킨 애니메이션 배경 */}
-        {isDefaultSkin && <DefaultAnimatedBackground />}
+        {!hasCustomBackground && <DefaultAnimatedBackground />}
 
         {/* 상단 영역 */}
         <div style={{
@@ -469,7 +456,7 @@ const sortedRanking = [...patchedRanking].sort(
             fontWeight: 700,
             color: skin.colors.resultName,
             marginBottom: 6,
-            textShadow: (isKorea || selGrade === 'anime' || selGrade === 'thriller')
+            textShadow: (isPeriodSkin || isKorea || selGrade === 'anime' || selGrade === 'thriller')
               ? skin.colors.resultNameShadow
               : isSciFi
                 ? '0 2px 6px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.8)'
@@ -482,7 +469,7 @@ const sortedRanking = [...patchedRanking].sort(
             fontSize: '2.2rem',
             fontWeight: 900,
             color: skin.colors.resultTotalScore,
-            textShadow: (isKorea || ['anime', 'thriller'].includes(selGrade))
+            textShadow: (isPeriodSkin || isKorea || ['anime', 'thriller'].includes(selGrade))
               ? skin.colors.resultTotalScoreShadow
               : 'none',
           }}>
@@ -498,12 +485,7 @@ const sortedRanking = [...patchedRanking].sort(
             <button
               onClick={async () => {
                 playSound('click')
-                if (resultView === 'score') {
-                  await loadRanking()
-                  setResultView('ranking')
-                  return
-                }
-                setResultView('score')
+                onOpenRanking()
               }}
 
               style={{
@@ -552,14 +534,15 @@ const sortedRanking = [...patchedRanking].sort(
                 fontWeight: 700,
                 cursor: 'pointer'
               }}>
-              {resultView === 'score' ? '랭킹 보기' : '점수 보기'}
+              랭킹 보기
             </button>
           </div>
 
           {isLevelCompleted && (
             <div style={{
               fontSize: '0.8rem',
-              color: '#888',
+              color: isPeriodSkin ? skin.colors.resultName : '#888',
+              textShadow: isPeriodSkin ? skin.colors.resultNameShadow : 'none',
               marginTop: 6
             }}>
               {currentGrade === '2020s' && '2020년대 레벨을 완료하였습니다'}
@@ -592,11 +575,7 @@ const sortedRanking = [...patchedRanking].sort(
 
             padding: '2px 20px 0',
 
-            height: resultView === 'score'
-
-            ? 'auto'
-
-            : 'calc(min(46dvh, 420px)',
+            height: 'auto',
 
             overflowY: resultView === 'score' ? 'auto' : 'hidden',
 
@@ -610,7 +589,6 @@ const sortedRanking = [...patchedRanking].sort(
 
           }}>
 
-            {resultView === 'score' ? (
               <div style={{
 
   display: 'flex',
@@ -958,547 +936,7 @@ const sortedRanking = [...patchedRanking].sort(
                   )
                 })}
               </div>
-            ) : (
-              <>
-                {(() => {
-                  const safeRanking = Array.isArray(ranked) ? ranked : []
-                  const safeUsers = Array.isArray(users) ? users : []
-                  const TOP_LIMIT = 10
-                  const myRankIndex = safeRanking.findIndex(
-                    r =>
-                      String(r.user_id) === String(currentUser?.userId)
-                  )
-                  const myRank =
-                    myRankIndex >= 0
-                      ? safeRanking[myRankIndex]?.rank
-                      : null
-                  const myRankData =
-                    myRankIndex >= 0
-                      ? safeRanking[myRankIndex]
-                      : null
-                  return (
 
-                    <div style={{
-
-                        background: rankingSkin.panelBg,
-
-                        border: `2px solid ${rankingSkin.panelBorder}`,
-
-                        borderRadius: 12,
-
-                        padding: 6,
-
-                        boxShadow: `
-
-                          0 5px 15px rgba(0,0,0,.35),
-
-                          inset 0 0 0 2px rgba(255,255,255,.12)
-
-                        `,
-
-                        height: '100%',
-
-                        boxSizing: 'border-box',
-
-                        overflowY: 'auto',
-
-                        overflowX: 'hidden',
-
-                        WebkitOverflowScrolling: 'touch',
-
-                        overscrollBehavior: 'contain',
-
-                        scrollbarWidth: 'none'
-
-                    }}>
-
-                      {Array.from({ length: TOP_LIMIT }).map((_, i) => {
-                        const r = safeRanking[i] || null
-                        const char = r ? CHARS.find(c => c.id === r.character_id) : null
-                        const isMe =
-                          r &&
-                            String(r.user_id) === String(currentUser?.userId)
-                        const isAnimated = !skipResultAnimation
-
-                        return (
-                          <div
-                            key={i}
-                            style={{
-
-                            position: 'relative',
-
-                            borderRadius: isMe ? 6 : 0,
-
-                            border: isMe
-
-                              ? `1px solid ${rankingSkin.myBorder}`
-
-                              : '1px solid transparent',
-
-                            borderBottom: isMe
-
-                              ? `1px solid ${rankingSkin.myBorder}`
-
-                              : `1px solid ${rankingSkin.divider}`,
-
-                            background: isMe
-
-                              ? rankingSkin.myBg
-
-                              : 'transparent',
-
-                            color: rankingSkin.text,
-
-                            boxShadow: isMe
-
-                              ? 'inset 0 0 8px rgba(255,255,255,.15)'
-
-                              : 'none',
-
-                            padding: '10px 8px',
-
-                            marginBottom: 0,
-
-                            minHeight: 36,
-
-                            display: 'flex',
-
-                            alignItems: 'center',
-
-                            gap: 8,
-
-                            animation: isAnimated
-
-                              ? 'fadeUp 0.3s ease forwards'
-
-                              : 'none',
-
-                            opacity: isAnimated ? 0 : 1,
-
-                            animationDelay: `${i * 0.08}s`
-
-                          }}
-                          >
-
-                            {/* 순위 */}
-<div style={{
-  width: 58,
-  height: 32,
-  flexShrink: 0,
-
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-
-  background:
-    r?.rank === 1
-      ? 'linear-gradient(135deg, #a52b20, #68140e)'
-      : r?.rank === 2
-        ? 'linear-gradient(135deg, #345c76, #193447)'
-        : r?.rank === 3
-          ? 'linear-gradient(135deg, #48603a, #263b20)'
-          : 'transparent',
-
-  border:
-    r?.rank === 1
-      ? '1.5px solid #d5aa54'
-      : r?.rank === 2
-        ? '1.5px solid #849eae'
-        : r?.rank === 3
-          ? '1.5px solid #9ca77a'
-          : 'none',
-
-  borderRadius: 4,
-
-  boxShadow: r?.rank <= 3
-    ? 'inset 0 0 0 2px rgba(255,255,255,.12)'
-    : 'none',
-
-  clipPath: r?.rank <= 3
-    ? 'polygon(8% 0, 92% 0, 100% 20%, 100% 80%, 92% 100%, 8% 100%, 0 80%, 0 20%)'
-    : 'none'
-}}>
-  <span style={{
-    fontSize: '0.8rem',
-    fontWeight: 900,
-
-    color: r?.rank === 1
-      ? '#ffdc80'
-      : r?.rank <= 3
-        ? '#f4e9d3'
-        : rankingSkin.text,
-
-    textShadow: r?.rank <= 3
-      ? '0 1px 3px rgba(0,0,0,.6)'
-      : 'none'
-  }}>
-    {r ? `${r.rank}위` : '-'}
-  </span>
-</div>
-
-                            {/* 캐릭터 + 📊 */}
-                            {r ? (
-                              <div style={{
-                                position: 'relative',
-                                width: 28,
-                                height: 28,
-                                flexShrink: 0
-                              }}>
-
-                                {/* 캐릭터 */}
-                                <div
-                                  onClick={async() => {
-                                    if (!authUser) {
-                                      showAppToast('로그인 후 이용 가능합니다')
-                                      return
-                                    }
-                                    playSound('click')
-                                    // 🔥 이전 프로필 초기화
-                                    setProfileStats(null)
-                                    // 🔥 랭킹 row 자체 저장
-                                    setProfileUser(r)
-                                    setAnimateStats(false)
-                                      const profile = await getProfileStats(
-                                        supabase,
-                                        r.user_id
-                                      )
-                                    setProfileStats(profile)
-                                    requestAnimationFrame(() => {
-                                      setAnimateStats(true)
-                                    })
-                                    setShowProfile(true)
-                                  }}
-                                  style={{
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  <CharAvatar
-                                    charId={r.character_id}
-                                    size={40}
-                                  />
-                                </div>
-                              
-                              </div>
-                            ) : (
-                              <div style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: '50%',
-                                background: '#f0eeea',
-                                flexShrink: 0
-                              }} />
-                            )}
-                            {/* 이름 */}
-                            <div style={{
-                              flex: 1,
-                              minWidth: 0,
-                              marginLeft: 15,
-                            }}>
-                              <div style={{
-                                fontSize:
-                                (r?.nickname || '').length >= 13 ? '0.65rem' :
-                                (r?.nickname || '').length >= 10 ? '0.7rem' :
-                                (r?.nickname || '').length >= 7 ? '0.8rem' :
-                                (r?.nickname || '').length >= 5 ? '0.85rem' :
-                                '0.95rem',
-                                fontWeight: 700,
-                                color: r
-                                  ? isSciFi
-                                    ? '#FFFFFF'
-                                    : isHorrorParty
-                                      ? '#f2f2f2'
-                                      : '#1a1814'
-                                  : isSciFi
-                                    ? 'rgba(255,255,255,.35)'
-                                    : isHorrorParty
-                                      ? 'rgba(255,255,255,.35)'
-                                      : '#c0bbb4',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }}>
-                                {r
-                                  ? (r.nickname || char?.name || 'USER')
-                                  : '-'
-                                }
-                              </div>
-                            </div>
-                            {/* 점수 및 최고 연속 정답 기록 */}
-
-<div style={{
-
-  display: 'flex',
-
-  flexDirection: 'column',
-
-  alignItems: 'flex-end',
-
-  justifyContent: 'center',
-
-  gap: 3,
-
-  flexShrink: 0,
-
-  whiteSpace: 'nowrap'
-
-}}>
-
-  {/* 점수 */}
-
-  <div style={{
-
-    fontSize:
-
-  Number(r?.score || 0) >= 1000000000 ? '0.75rem' :
-
-  Number(r?.score || 0) >= 100000000 ? '0.8rem' :
-
-  Number(r?.score || 0) >= 10000000 ? '0.85rem' :
-
-  Number(r?.score || 0) >= 1000000 ? '0.9rem' :
-
-  '1rem',
-
-    fontWeight: 800,
-
-    color: r
-
-      ? isSciFi
-
-        ? '#00E5FF'
-
-        : isHorrorParty
-
-          ? '#f2f2f2'
-
-          : '#1a1814'
-
-          : isSciFi
-
-            ? 'rgba(255,255,255,.35)'
-
-            : isHorrorParty
-
-              ? 'rgba(255,255,255,.35)'
-
-              : '#c0bbb4',
-
-                lineHeight: 1.1
-
-              }}>
-
-                {r ? Number(r.score || 0).toLocaleString() : '0'}
-
-              </div>
-
-              {/* 최고 연속 정답 기록 */}
-              {Number(r?.max_streak || 0) > 0 && (
-                <div style={{
-                  width: 55,
-
-                  height: 24,
-
-                  boxSizing: 'border-box',
-
-                  display: 'flex',
-
-                  alignItems: 'center',
-
-                  justifyContent: 'center',
-
-                  gap: 3,
-
-                  fontSize: '0.6rem',
-
-                  fontWeight: 800,
-
-                  padding: 0,
-
-                  borderRadius: 4,
-
-                  whiteSpace: 'nowrap',
-
-                  lineHeight: 1.2,
-
-                  flexShrink: 0,
-
-                  background:
-
-                  r.max_streak >= 20
-
-                    ? (isHorrorParty ? '#39263F' : '#38145C')
-
-                    : r.max_streak >= 10
-
-                      ? (isHorrorParty ? '#632923' : '#A82C18')
-
-                      : r.max_streak >= 5
-
-                        ? (isHorrorParty ? '#493824' : '#FFD580')
-
-                        : (isHorrorParty ? '#38302D' : '#E5E0D5'),
-
-                      color:
-
-                        r.max_streak >= 20 ? '#F0C2FF' :
-
-                        r.max_streak >= 10 ? '#FFE6C0' :
-
-                        r.max_streak >= 5
-
-                          ? (isHorrorParty ? '#D9B879' : '#805000')
-
-                          : (isHorrorParty ? '#BDB0A5' : '#655B4C'),
-
-                                      border: 'none',
-
-                                      boxShadow: 'none',
-                                      }}>
-                                        {r.max_streak >= 10 ? '🔥' : (
-
-                                        <span style={{
-
-                                          color: r.max_streak >= 5
-
-                                            ? (isHorrorParty ? '#D9B879' : '#805000')
-
-                                            : (isHorrorParty ? '#BDB0A5' : '#655B4C'),
-
-                                          fontSize: r.max_streak >= 5 ? '0.8rem' : '0.65rem',
-
-                                          fontWeight: 900,
-
-                                        }}>
-
-                                          {r.max_streak >= 5 ? '⚡︎' : '◆'}
-
-                                        </span>
-
-                                      )}
-
-                                      {Number(r.max_streak)}연속
-                                      </div>
-                                    )}
-
-                                  </div>
-                          </div>
-                        )
-                      })}
-
-                      {myRank && myRank > TOP_LIMIT && (
-                        <div style={{
-                          marginTop: 8,
-                          padding: '12px 14px',
-                          borderRadius: 14,
-                          background: isSciFi
-                            ? 'rgba(7,45,60,.95)'
-                            : '#fff5f6',
-
-                          border: isSciFi
-                            ? '2px solid rgba(0,229,255,.9)'
-                            : '2px solid #e8808c',
-                          boxShadow: isSciFi
-                            ? '0 0 12px rgba(0,217,245,.20)'
-                            : 'none',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10
-                        }}>
-                          <div style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 800,
-                            color: isSciFi ? '#FFFFFF' : '#e8808c'
-                          }}>
-                            내 순위
-                          </div>
-
-                          <div style={{
-                            fontSize: '1rem',
-                            fontWeight: 900,
-                            color: isSciFi ? '#00E5FF' : '#e8808c'
-                          }}>
-                            {myRank}위
-                          </div>
-                          <CharAvatar charId={selChar} size={28} />
-                          <div style={{
-                            fontSize: '0.85rem',
-                            fontWeight: 700,
-                            color: isSciFi ? '#FFFFFF' : undefined,
-                            flex: 1,
-                            minWidth: 0,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap'
-                          }}>
-                            {myRankData?.nickname || 'USER'}
-                          </div>
-                          {/* 내 점수 및 최고 연속 정답 기록 */}
-
-                          <div style={{
-
-                            display: 'flex',
-
-                            flexDirection: 'column',
-
-                            alignItems: 'flex-end',
-
-                            justifyContent: 'center',
-
-                            gap: 4,
-
-                            flexShrink: 0,
-
-                            whiteSpace: 'nowrap'
-
-                          }}>
-
-                            {/* 내 점수 */}
-
-                            <div style={{
-
-                              fontSize: '0.9rem',
-
-                              fontWeight: 900,
-
-                              color: isSciFi ? '#00E5FF' : undefined,
-
-                              lineHeight: 1.1
-
-                            }}>
-
-                              {(displayScore || 0).toLocaleString()}
-
-                            </div>
-
-                            {/* 내 최고 연속 정답 기록 */}
-
-                            <div style={{
-
-                              fontSize: '0.6rem',
-
-                              fontWeight: 700,
-
-                              color: isSciFi ? '#FFD58A' : '#96703A',
-
-                              lineHeight: 1.1
-
-                            }}>
-
-                              최고 {Number(myRankData?.max_streak || 0)}연속
-
-                            </div>
-
-                          </div>
-                        </div>
-                      )}
-
-                        </div>
-
-                  )
-
-                })()}
-              </>
-            )}
           </div>
         </div>
 

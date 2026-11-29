@@ -91,6 +91,8 @@ export default function QuizScreen(props) {
 
 const [activeProviderId, setActiveProviderId] = useState(null)
 const skin = getModeSkin(selGrade)
+const isPeriodSkin = ['1990s', '2000s', '2010s', '2020s', 'old', 'all'].includes(skin.key)
+const hasCustomBackground = skin.key !== 'default'
 const isHorrorParty = selGrade === 'horror'
 const isSciFi = selGrade === 'sf'
 const isKorea = selGrade === 'kr'
@@ -281,15 +283,10 @@ useEffect(() => {
         width: '100%',
 
         background: isHorrorParty
-
-          ? `linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,.55)), url(${skin.background}) center / cover no-repeat`
-
-          : isSpecialSkin
-
-            ? `url(${skin.background}) center / cover no-repeat`
-
+        ? `linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,.55)), url(${skin.background}) center / cover no-repeat`
+        : hasCustomBackground
+          ? `url(${skin.background}) center / cover no-repeat`
             : 'linear-gradient(145deg, #E8D2B5 0%, #FFF8EC 45%, #E5C9A5 100%)',
-
         display: 'flex',
 
         flexDirection: 'column',
@@ -309,7 +306,7 @@ useEffect(() => {
       }}>
 
         {/* 디폴트 스킨 애니메이션 배경 */}
-        {!isSpecialSkin && <DefaultAnimatedBackground />}
+        {!hasCustomBackground && <DefaultAnimatedBackground />}
 
         {/* 최종 오답 레드 플래시 */}
 
@@ -468,9 +465,7 @@ useEffect(() => {
               <div style={{
                 fontSize: '1.6rem',
                 fontWeight: 800,
-                color: isSpecialSkin
-                  ? skin.colors.point
-                  : '#f77784',
+                color: skin.colors.point,
                 whiteSpace: 'nowrap'
               }}>
                 {basePoint}pt
@@ -948,7 +943,7 @@ useEffect(() => {
                   <div style={{
                     fontSize: '0.78rem',
                     fontWeight: 700,
-                    color: (isAnimation || isAsia || isMystery)
+                    color: (isPeriodSkin || isAnimation || isAsia || isMystery)
                       ? skin.colors.failMessageText
                       : isKorea || isSciFi
                         ? '#FFFFFF'
@@ -956,7 +951,7 @@ useEffect(() => {
                           ? '#f83c3c'
                           : '#311a1a',
 
-                    textShadow: (isAnimation || isAsia || isMystery)
+                    textShadow: (isPeriodSkin || isAnimation || isAsia || isMystery)
                       ? skin.colors.failMessageShadow
                       : (isSciFi || isHorrorParty || isKorea)
                         ? '0 2px 5px rgba(0,0,0,.95)'
@@ -978,13 +973,13 @@ useEffect(() => {
                       style={{
                         border: 'none',
                         background: 'transparent',
-                        color: (isAnimation || isAsia || isMystery || isKorea || isSciFi)
+                        color: (isPeriodSkin || isAnimation || isAsia || isMystery || isKorea || isSciFi)
                         ? skin.colors.reportText
                         : isHorrorParty
                           ? 'rgba(255,255,255,.85)'
                           : 'rgba(92,91,91,.72)',
 
-                      textShadow: (isAnimation || isAsia || isMystery || isKorea || isSciFi)
+                      textShadow: (isPeriodSkin || isAnimation || isAsia || isMystery || isKorea || isSciFi)
                         ? skin.colors.reportShadow
                         : isHorrorParty
                           ? '0 2px 5px rgba(0,0,0,.9)'
@@ -1586,10 +1581,10 @@ useEffect(() => {
                         fontWeight: 800,
                         color: isHorrorParty
                           ? '#ffffff'
-                          : isSpecialSkin
+                          : (isSpecialSkin || isPeriodSkin)
                             ? skin.colors.resultTitle
                             : '#8b6a2d',
-                        textShadow: isKorea
+                        textShadow: (isKorea || isPeriodSkin)
                           ? skin.colors.resultTitleShadow
                           : isSciFi
                             ? '0 2px 8px rgba(0,0,0,.95)'
@@ -1620,13 +1615,13 @@ useEffect(() => {
                           style={{
                             border: 'none',
                             background: 'transparent',
-                            color: (isAnimation || isAsia || isMystery || isKorea || isSciFi)
+                            color: (isPeriodSkin || isAnimation || isAsia || isMystery || isKorea || isSciFi)
                               ? skin.colors.reportText
                               : isHorrorParty
                                 ? 'rgba(255,255,255,.85)'
                                 : 'rgba(92,91,91,.72)',
 
-                            textShadow: (isAnimation || isAsia || isMystery || isKorea || isSciFi)
+                            textShadow: (isPeriodSkin || isAnimation || isAsia || isMystery || isKorea || isSciFi)
                               ? skin.colors.reportShadow
                               : isHorrorParty
                                 ? '0 2px 5px rgba(0,0,0,.9)'

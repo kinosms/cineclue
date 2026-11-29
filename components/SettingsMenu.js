@@ -23,7 +23,8 @@ export default function SettingsMenu(props) {
     setBgmOn,
     sfxOn,
     setSfxOn,
-    screen
+    screen, 
+    largeIcon = false
   } = props
 
   const [appVersion, setAppVersion] = useState('1.0.3')
@@ -56,6 +57,10 @@ export default function SettingsMenu(props) {
 
         alignItems: 'center',
 
+        justifyContent: 'center',
+
+        width: largeIcon ? '100%' : 'auto',
+
         zIndex: 20
 
       }}>
@@ -64,33 +69,74 @@ export default function SettingsMenu(props) {
             playSound('click')
             setShowSettings(true)}}
           style={{
-            width: 35,
-            height: 35,
+
+            width: largeIcon ? '100%' : 35,
+
+            height: largeIcon ? 60 : 35,
+
             border: 'none',
+
             background: 'transparent',
+
             display: 'flex',
+
+            flexDirection: largeIcon ? 'column' : 'row',
+
             alignItems: 'center',
+
             justifyContent: 'center',
+
             cursor: 'pointer',
+
             padding: 0
+
           }}>
-          <img
+         <img
 
-            src="/icons/settings.webp"
+          src="/icons/settings.webp"
 
-            alt="설정"
+          alt="설정"
 
-            style={{
+          style={{
 
-              width: 30,
+            width: largeIcon ? 48 : 28,
 
-              height: 30,
+            height: largeIcon ? 48 : 28,
 
-              objectFit: 'contain'
+            objectFit: 'contain',
 
-            }}
+            flexShrink: 0
 
-          />
+          }}
+
+        />
+
+          {/* 여기 추가 */}
+
+          {largeIcon && (
+
+            <span style={{
+
+              fontSize: '12px',
+
+              fontWeight: 600,
+
+              color: '#E5E7EB',
+
+              lineHeight: '16px',
+
+              whiteSpace: 'nowrap',
+
+              marginTop: '4px'
+
+            }}>
+
+              설정
+
+            </span>
+
+          )}
+
         </button>
         {showSettings && (
           <>
@@ -107,7 +153,7 @@ export default function SettingsMenu(props) {
             {/* 메뉴 */}
             <div style={{
               position: 'absolute',
-              top: 34,
+              top: 'calc(100% + 8px)',
               right: 0,
               width: 220,
               background: '#fff',
@@ -118,26 +164,20 @@ export default function SettingsMenu(props) {
               zIndex: 100,
               animation: 'menuFade .18s ease'
             }}>
-              {menuItems.map((item, i) => (
+
+              {menuItems
+
+              .filter(item => !['프로필', '로그인', '로그아웃'].includes(item))
+
+              .map((item, i) => (
                 <div
                   key={i}
                   onClick={() => {
-                    if (item === '로그인') {
-                      setShowSettings(false)
-                      setShowLogin(true)
-                      return
-                    }
-                    if (item === '로그아웃') {
-                      setShowSettings(false)
-                      setTimeout(() => {
 
-                        logout()
-
-                      }, 0)
-                      return
-                    }
                     setSettingsPage(item)
+
                     setShowSettings(false)
+
                   }}
                   style={{
 
@@ -145,9 +185,9 @@ export default function SettingsMenu(props) {
 
                     fontSize: '0.82rem',
 
-                    fontWeight: item === '프로필' ? 800 : 600,
+                    fontWeight: 600,
 
-                    color: item === '프로필' ? '#ff3fa9' : '#1a1814',
+                    color: '#1a1814',
 
                     borderTop: 'none',
 

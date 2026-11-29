@@ -1,11 +1,14 @@
 'use client'
 
+import { useState, useEffect } from 'react'
 import MovieFlipCard from './MovieFlipCard'
 import { playSound, pauseBgmForVideo } from '../library/audioManager'
 
 export default function ProfileModal(props) {
 
   const {
+    editable = false, CHARS = [], onChangeCharacter, onChangeNickname,
+    profileLoadError = false,
     showProfile,
     setShowProfile,
     setToastMessage,
@@ -35,6 +38,24 @@ export default function ProfileModal(props) {
     setCollectionTargetUserId,
     showAppToast
   } = props
+
+  const [characterIndex, setCharacterIndex] = useState(0)
+  const moveCharacter = direction => setCharacterIndex(prev => (prev + direction + CHARS.length) % CHARS.length)
+  const [editor, setEditor] = useState(null)
+  const [name, setName] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { if (!showProfile || !editable) { setEditor(null); setError('') } }, [showProfile, editable])
+  async function save(action, value) {
+    if (!editable || saving || !value) return
+    setSaving(true); setError('')
+    try { await action(value); setEditor(null) }
+    catch (e) { console.error(e); setError('변경하지 못했습니다. 다시 시도해 주세요.') }
+    finally { setSaving(false) }
+  }
+  const iconStyle = { border: 'none', background: 'transparent', color: '#555574', width: 24, height: 24, padding: 0, fontSize: 16, cursor: 'pointer' }
+  const pencilStyle = { ...iconStyle, width: 18, height: 18, border: '1px solid #C9B9ED', borderRadius: 4, background: '#F7F5FC', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', zIndex: 1 }
+  const editStyle = { border: '1px solid #C9B9ED', borderRadius: 10, background: 'rgba(255,255,255,.75)', color: '#555574', padding: '6px 10px', cursor: 'pointer' }
 
 const genreColors = {
 
@@ -104,6 +125,7 @@ const genreImages = {
 
 }
 
+  const isLoading = !profileStats && !profileLoadError
   if (!showProfile) return null
 
   return (
@@ -144,6 +166,7 @@ const genreImages = {
             <div style={{
               width: '92vw',
               maxWidth: 460,
+              height: editable ? 'min(650px, 88dvh)' : 'min(590px, 88dvh)',
               maxHeight: '88vh',
               overflowY: 'auto',
               overflowX: 'hidden',
@@ -161,13 +184,13 @@ const genreImages = {
               animation: 'profileBgFlow 18s ease-in-out infinite',
               borderRadius: 24,
               border: '1.5px solid #FFFFFF',
-              padding: '22px 16px',
+              padding: '16px 16px',
               boxShadow: '0 12px 40px rgba(30,25,65,.22)',
               position: 'relative'
             }}>
               {/* 닫기 */}
               <div
-                onClick={() => setShowProfile(false)}
+                onClick={() => { if (!saving) setShowProfile(false) }}
                 style={{
                   position: 'absolute',
                   top: 12,
@@ -180,7 +203,8 @@ const genreImages = {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  zIndex: 2
                 }}>
                 <span style={{
                   color: '#1a1814',
@@ -192,6 +216,11 @@ const genreImages = {
               </div>
 
 
+              {isLoading || profileLoadError ? (
+                <div role="status" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#555574', fontSize: '0.95rem', fontWeight: 600 }}>
+                  {profileLoadError ? '프로필을 불러오지 못했습니다.' : 'loading...'}
+                </div>
+              ) : <>
               {/* 상단텍스트 영역 */}
               <div style={{
                 textAlign: 'center',
@@ -208,7 +237,7 @@ const genreImages = {
 
                   fontWeight: 700,
 
-                  marginBottom: 10
+                  marginBottom: 5
                 }}>
                   CINECLUE TITLE
                 </div>
@@ -219,7 +248,6 @@ const genreImages = {
                   const displayScore =
                     profileUser?.score ??
                     currentUser?.score ??
-                    user?.score ??
                     0
 
                   const displayLevel =
@@ -238,7 +266,7 @@ const genreImages = {
 
                       {/* 타이틀 */}
                       <div style={{
-                        fontSize: '1.8rem',
+                        fontSize: '1.5rem',
                         fontWeight: 900,
                         color: '#191925',
                         letterSpacing: '-0.05em',
@@ -249,24 +277,37 @@ const genreImages = {
                         ]}
                       </div>
 
-                      {/* 닉네임 */}
-                      <div style={{
-                        fontSize: '0.95rem',
-                        color: '#555574',
-                        marginTop: 8,
-                        fontWeight: 600
-                      }}>
-                        {profileUser?.nickname || currentUser?.nickname || '-'}
+                      {/* 캐릭터 및 닉네임 */}
+                      {editable && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 7 }}>
+                        <div style={{ position: 'relative' }}>
+                          <CharAvatar charId={currentUser?.charId} size={56} />
+                          <button type="button" aria-label="캐릭터 변경" disabled={saving || !CHARS.length} style={{ ...pencilStyle, position: 'absolute', right: -4, bottom: -2 }} onClick={() => { playSound('click'); setCharacterIndex(Math.max(0, CHARS.findIndex(c => c.id === currentUser?.charId))); setEditor('character'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>
+                        </div>
+                      </div>}
+                      <div style={{ fontSize: '0.95rem', color: '#555574', marginTop: 4, fontWeight: 600, minHeight: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {editable && editor === 'name' ? (
+                          <form style={{ position: 'relative', width: '55%', maxWidth: 190 }} onSubmit={e => { e.preventDefault(); save(onChangeNickname, name.trim()) }}>
+                            <input autoFocus aria-label="새 닉네임" maxLength={20} value={name} disabled={saving} onChange={e => setName(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', height: 26, textAlign: 'center', fontSize: 16, color: '#555574', border: 'none', borderBottom: '1px solid #A99AD4', background: 'transparent', outline: 'none' }} />
+                            <div style={{ position: 'absolute', left: '100%', top: 0, display: 'flex', gap: 2 }}>
+                              <button aria-label="저장" disabled={saving || !name.trim()} style={iconStyle}>✓</button>
+                              <button type="button" aria-label="취소" disabled={saving} style={iconStyle} onClick={() => setEditor(null)}>×</button>
+                            </div>
+                          </form>
+                        ) : <span style={{ position: 'relative', maxWidth: '75%', overflowWrap: 'anywhere' }}>
+                          {profileUser?.nickname || currentUser?.nickname || '-'}
+                          {editable && <button type="button" aria-label="닉네임 변경" disabled={saving} style={{ ...pencilStyle, position: 'absolute', left: '100%', bottom: 0, marginLeft: 3 }} onClick={() => { playSound('click'); setName(currentUser?.nickname || ''); setEditor('name'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>}
+                        </span>}
                       </div>
+                      {editable && editor !== 'character' && error && <div role="alert" style={{ color: '#A52A50', marginTop: 8 }}>{error}</div>}
 
                       {/* 레벨바 영역 */}
                         <div style={{
                           display: 'flex',
                           alignItems: 'center',
                           gap: 10,
-                          marginTop: 18,
-                          marginBottom: 12,
-                          padding: '12px 14px',
+                          marginTop: 16,
+                          marginBottom: 16,
+                          padding: '9px 12px',
                           borderRadius: 16,
                           border: '1px solid #C9B9ED',
                           background: 'rgba(255,255,255,.48)'
@@ -344,9 +385,9 @@ const genreImages = {
 
                         gap: 0,
 
-                        marginBottom: 14,
+                        marginBottom: 16,
 
-                        padding: '14px 4px',
+                        padding: '10px 4px',
 
                         border: '1px solid #D1C7E9',
 
@@ -423,7 +464,7 @@ const genreImages = {
 
                             color: '#77758A',
 
-                            marginBottom: 8,
+                            marginBottom: 5,
 
                             fontWeight: 600,
 
@@ -478,7 +519,7 @@ const genreImages = {
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  padding: '14px 12px',
+                  padding: '9px 12px',
                   background: 'linear-gradient(110deg,#F1E5FC,#E9EDFC)',
                   borderBottom: '1px solid #E2D9F0',
                   gap: 8
@@ -588,7 +629,7 @@ const genreImages = {
                             display: 'flex',
                             alignItems: 'center',
                             gap: 7,
-                            padding: '10px 0',
+                            padding: '9px 0',
                             borderBottom: i < Math.min(
                               profileStats?.genreStats?.length || 0,
                               3
@@ -602,9 +643,9 @@ const genreImages = {
 
                           <div style={{
 
-                            width: 42,
+                            width: 36,
 
-                            height: 42,
+                            height: 36,
 
                             flexShrink: 0,
 
@@ -648,7 +689,7 @@ const genreImages = {
 
                           {/* 장르명 */}
                           <div style={{
-                            width: 60,
+                            width: 54,
                             fontSize: '0.78rem',
                             fontWeight: 800,
                             color: '#25243B',
@@ -700,7 +741,7 @@ const genreImages = {
 
                           {/* 숙련도 등급 */}
                           <div style={{
-                            width: 84,
+                            width: 72,
                             height: 24,
                             borderRadius: 999,
                             border: `1px solid ${rankBorder}`,
@@ -721,7 +762,133 @@ const genreImages = {
                     })}
                 </div>
               </div>
-              
+
+              </>}
+              {editable && !isLoading && !profileLoadError && editor === 'character' && CHARS.length > 0 && (
+  <div style={{
+
+    position: 'absolute',
+
+    inset: 0,
+
+    zIndex: 30,
+
+    background: 'rgba(247, 245, 252, 0.72)',
+
+    backdropFilter: 'blur(1px)',
+
+    WebkitBackdropFilter: 'blur(1px)',
+
+    borderRadius: 20,
+
+    display: 'flex',
+
+    flexDirection: 'column',
+
+    alignItems: 'center',
+
+    justifyContent: 'center',
+
+    overflow: 'hidden'
+
+  }}>
+
+
+    {/* 캐릭터 슬라이더 */}
+<div style={{
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 20,
+  width: '100%',
+  height: 184
+}}>
+
+  {/* 왼쪽 화살표 */}
+  <button
+    aria-label="이전 캐릭터"
+    disabled={saving}
+    onClick={() => {
+      playSound('click')
+      moveCharacter(-1)
+    }}
+    style={{
+      background: 'transparent',
+      border: 'none',
+      fontSize: 40,
+      fontWeight: 300,
+      color: '#746e65',
+      cursor: 'pointer',
+      padding: '8px 12px'
+    }}>
+    ‹
+  </button>
+
+  {/* 중앙 캐릭터 */}
+  <div style={{ position: 'relative', flexShrink: 0 }}>
+  <button
+    disabled={saving}
+    onClick={() => {
+      playSound('click')
+      save(onChangeCharacter, CHARS[characterIndex].id)
+    }}
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: '50%',
+      border: 'none',
+      padding: 3,
+      background: '#963CF0',
+      cursor: 'pointer',
+      flexShrink: 0
+    }}>
+
+    <CharAvatar
+      charId={CHARS[characterIndex].id}
+      size={160}
+    />
+
+  </button>
+    <button type="button" aria-label="캐릭터 선택 취소" disabled={saving} onClick={() => { setEditor(null); setError('') }} style={{ ...iconStyle, position: 'absolute', bottom: 'calc(100% + 20px)', left: '50%', transform: 'translateX(-50%)', zIndex: 2, width: 24, height: 24, background: '#fff', borderRadius: '50%' }}>×</button>
+  </div>
+
+  {/* 오른쪽 화살표 */}
+  <button
+    aria-label="다음 캐릭터"
+    disabled={saving}
+    onClick={() => {
+      playSound('click')
+      moveCharacter(1)
+    }}
+    style={{
+      background: 'transparent',
+      border: 'none',
+      fontSize: 40,
+      fontWeight: 300,
+      color: '#746e65',
+      cursor: 'pointer',
+      padding: '8px 12px'
+    }}>
+    ›
+  </button>
+
+</div>
+
+    {/* 캐릭터 이름 */}
+    <div style={{
+      textAlign: 'center',
+      fontSize: '0.9rem',
+      fontWeight: 800,
+      color: '#1a1814',
+      marginTop: 8
+    }}>
+      {CHARS[characterIndex].name}
+    </div>
+
+    {error && <div role="alert" style={{ color: '#A52A50' }}>{error}</div>}
+  </div>
+)}
             </div>
 
           </div>
