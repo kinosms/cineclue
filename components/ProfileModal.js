@@ -534,18 +534,35 @@ if (!showProfile) return null
                       </div>
                       {editable && editor !== 'character' && error && <div role="alert" style={{ color: '#A52A50', marginTop: 8 }}>{error}</div>}
 
+                      {/* 유저 ID */}
+                      <div style={{
+                        fontSize: '0.6rem',
+                        fontWeight: 500,
+                        color: '#858097',
+                        textAlign: 'left',
+                        paddingLeft: 14,
+                        marginTop: 8,
+                        marginBottom: 5,
+                        overflowWrap: 'anywhere',
+                        userSelect: 'text'
+                      }}>
+                        ID: {(editable
+                          ? currentUser?.userId
+                          : profileUser?.userId) || '-'}
+                      </div>
+
                       {/* 레벨바 영역 */}
-                        <div style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          marginTop: 16,
-                          marginBottom: 16,
-                          padding: '9px 12px',
-                          borderRadius: 16,
-                          border: '1px solid #C9B9ED',
-                          background: 'rgba(255,255,255,.48)'
-                        }}>
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        marginTop: 0,
+                        marginBottom: 16,
+                        padding: '9px 12px',
+                        borderRadius: 16,
+                        border: '1px solid #C9B9ED',
+                        background: 'rgba(255,255,255,.48)'
+                      }}>
 
                           {/* 레벨 */}
                           <div style={{

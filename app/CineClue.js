@@ -345,9 +345,7 @@ async function saveLog({
   const movieId = movie?.id ?? null
 
   // 1️⃣ 게임 로그 저장
-  await safeQuery(
-
-    supabase
+  const query = supabase
 
       .from('game_logs')
 
@@ -379,11 +377,14 @@ async function saveLog({
 
         mode: quizMode
 
-      }),
+      })
 
+  const wantsStats = log_type === 'play' && quizMode === 'objective' && isCorrect === true && !isSkip
+  const { data, error } = await safeQuery(
+    wantsStats ? query.select('prior_attempt_count,prior_correct_count,is_first_correct').single() : query,
     'insert game log'
-
   )
+  return wantsStats && !error ? data : null
 
 }
 
@@ -392,156 +393,16 @@ async function saveLog({
 
 
 async function getProfileStats(supabase, userId) {
-
-  const { data: logs = [] } =
-
-    await safeQuery(
-
-      supabase
-
-        .from('game_logs')
-
-        .select('*')
-
-        .eq('user_id', userId),
-
-      'load profile stats'
-
-    )
-  const playLogs = logs.filter(
-
-    l =>
-
-      String(l.log_type || '')
-
-        .trim()
-
-        .toLowerCase() === 'play'
-
+  const { data, error } = await safeQuery(
+    supabase.rpc('cineclue_profile_stats', { p_user_id: String(userId) }),
+    'load profile stats'
   )
-
-  const totalSeconds = playLogs.reduce((sum, l) => {
-    return sum + (l.mode === 'objective' ? 15 : 30)
-  }, 0)
-
-  const lastPlayed =
-    playLogs
-      .filter(l => l.created_at)
-      .sort((a, b) =>
-        new Date(b.created_at) - new Date(a.created_at)
-      )[0]?.created_at
-
-  const genreMap = {}
-
-
-  playLogs.forEach(l => {
-
-    if (!l.genre) return
-
-    if (!genreMap[l.genre]) {
-
-      genreMap[l.genre] = {
-
-        genre: l.genre,
-
-        attemptedMovieIds: new Set(),
-
-        correctMovieIds: new Set(),
-
-        total_score: 0
-
-      }
-
-    }
-
-    genreMap[l.genre].attemptedMovieIds.add(l.movie_id)
-
-    if (l.is_correct) {
-
-      genreMap[l.genre].correctMovieIds.add(l.movie_id)
-
-    }
-
-    genreMap[l.genre].total_score +=
-
-      l.score_earned || 0
-
-  })
-
-  const genreStats = await Promise.all(
-
-    Object.values(genreMap).map(async g => {
-
-      const attempt_count =
-        g.attemptedMovieIds.size
-
-      const correct_count =
-        g.correctMovieIds.size
-
-      const { count: total_movies = 0 } =
-        await safeQuery(
-
-          supabase
-
-            .from('movies')
-
-            .select('*', {
-              count: 'exact',
-              head: true
-            })
-
-            .eq('genre', g.genre),
-
-          `count movies ${g.genre}`
-
-        )
-
-      return {
-
-        genre: g.genre,
-
-        attempt_count,
-
-        correct_count,
-
-        total_movies,
-
-        total_score: g.total_score,
-
-        percent:
-          total_movies > 0
-
-            ? Math.round(
-              (correct_count / total_movies) * 100
-            )
-
-            : 0
-
-      }
-
-    })
-
-  )
-
-  const favoriteGenres =
-    [...genreStats]
-      .sort((a, b) =>
-        b.percent - a.percent
-      )
-      .slice(0, 2)
-      .map(g => g.genre)
-
-  return {
-    totalSeconds,
-    lastPlayed,
-    favoriteGenres,
-    genreStats
+  if (error) throw error
+  if (!data || !Array.isArray(data.genreStats)) {
+    throw new Error('Invalid profile stats response')
   }
+  return data
 }
-
-
-
-
 
 
 async function loadRanking({ supabase }) {
@@ -1233,6 +1094,8 @@ async function completeAccountMerge(user) {
 
       setSh(1)
 
+      setAnswerDifficulty(null)
+
       setAnswered(false)
 
       resultSavedRef.current = false
@@ -1425,6 +1288,8 @@ async function completeAccountMerge(user) {
 
       setSh(1)
 
+      setAnswerDifficulty(null)
+
       setAnswered(false)
 
       setRanking([])
@@ -1572,6 +1437,7 @@ function restoreAppSnapshot(options = {}) {
     setQi(s.qi ?? 0)
     setSh(s.sh ?? 1)
     setScore(s.score ?? 0)
+    setAnswerDifficulty(null)
     setAnswered(s.answered ?? false)
     setFb(s.fb ?? '')
     setFbt(s.fbt ?? '')
@@ -1772,6 +1638,7 @@ function restoreAppSnapshot(options = {}) {
   const [sh, setSh] = useState(1)
   const [score, setScore] = useState(0)
   const [answered, setAnswered] = useState(false)
+  const [answerDifficulty, setAnswerDifficulty] = useState(null)
   const [fb, setFb] = useState('')
   const [fbt, setFbt] = useState('')
   const [input, setInput] = useState('')
@@ -1879,21 +1746,71 @@ function confirmLevelTitle() {
   }
 
 
-  const [homeProfileStats, setHomeProfileStats] = useState(null)
+  // 사용자별 메모리 캐시 및 저장 중인 플레이 로그 추적
+  const [profileCache, setProfileCache] = useState(null)
+  const profileCacheRef = useRef(new Map())
+  const profileRequestsRef = useRef(new Map())
+  const profileVersionsRef = useRef(new Map())
+  const pendingPlayLogsRef = useRef(new Map())
   const isHomeProfile = settingsPage === '프로필' && !!currentUser
+  const homeProfileStats = profileCache?.userId === String(currentUser?.userId)
+    ? profileCache.stats : null
+
+  function savePlayLog(args) {
+    const id = String(args.userId)
+    const pending = pendingPlayLogsRef.current.get(id) || new Set()
+    pendingPlayLogsRef.current.set(id, pending)
+    profileVersionsRef.current.set(id, (profileVersionsRef.current.get(id) || 0) + 1)
+    const task = saveLog(args)
+    pending.add(task)
+    const cleanup = () => pending.delete(task)
+    task.then(cleanup, cleanup)
+    return task
+  }
+
+  async function refreshHomeProfile(userId) {
+    if (!userId) return
+    const id = String(userId)
+    const existing = profileRequestsRef.current.get(id)
+    if (existing) return existing
+    const task = (async () => {
+      while (true) {
+        const pending = pendingPlayLogsRef.current.get(id)
+        if (pending?.size) await Promise.allSettled([...pending])
+        const version = profileVersionsRef.current.get(id) || 0
+        const cached = profileCacheRef.current.get(id)
+        if (cached?.version === version) {
+          setProfileCache(cached)
+          return cached.stats
+        }
+        const stats = await getProfileStats(supabase, id)
+        if (version !== (profileVersionsRef.current.get(id) || 0)) continue
+        const entry = { userId: id, version, stats }
+        profileCacheRef.current.set(id, entry)
+        setProfileCache(entry)
+        return stats
+      }
+    })()
+    profileRequestsRef.current.set(id, task)
+    try { return await task }
+    finally {
+      if (profileRequestsRef.current.get(id) === task) profileRequestsRef.current.delete(id)
+    }
+  }
 
   useEffect(() => {
-    if (!isHomeProfile || !currentUser?.userId) return
+    if (!currentUser?.userId || !authUser?.id ||
+        String(currentUser.userId) !== String(authUser.id)) return
+    if (!isHomeProfile && screen !== 'grade' && screen !== 'result') return
     let cancelled = false
-    setHomeProfileStats(null)
-    getProfileStats(supabase, currentUser.userId)
-      .then(stats => { if (!cancelled) setHomeProfileStats(stats) })
-      .catch(error => {
-        console.error(error)
-        if (!cancelled) showAppToast('프로필 통계를 불러오지 못했습니다')
-      })
+    refreshHomeProfile(currentUser.userId).catch(error => {
+      console.error('profile stats refresh failed', error)
+      if (!cancelled && isHomeProfile && !homeProfileStats) {
+        showAppToast('프로필 통계를 불러오지 못했습니다')
+      }
+    })
     return () => { cancelled = true }
-  }, [isHomeProfile, currentUser?.userId])
+  }, [isHomeProfile, currentUser?.userId, authUser?.id, screen])
 
   const currentUserId = currentUser?.userId
   const lives = currentUser?.lives ?? 20
@@ -2383,6 +2300,11 @@ if (!activeUser) {
 
     resultSavedRef.current = false
 
+    // 통계는 선택 리소스: 실패해도 게임 진입 허용
+    const profilePrefetch = refreshHomeProfile(user.id).catch(error => {
+      console.error('intro profile stats failed', error)
+    })
+
     // 5. 컬렉션 수 조회
     const { count, error: collectionError } = await supabase
       .from('collections')
@@ -2396,6 +2318,7 @@ if (!activeUser) {
       setPosterCount(count || 0)
     }
 
+    await withTimeout(profilePrefetch, 'intro profile stats', 2000).catch(() => {})
     return true
 
   } catch (e) {
@@ -3204,6 +3127,7 @@ useEffect(() => {
             setPool([])
             setQi(0)
             setSh(1)
+            setAnswerDifficulty(null)
             setAnswered(false)
             setFb('')
             setFbt('')
@@ -3735,6 +3659,7 @@ useEffect(() => {
       setResults([])
       setQi(0)
       setSh(1)
+      setAnswerDifficulty(null)
       setAnswered(false)
       setInput('')
       setFb('')
@@ -4440,6 +4365,7 @@ const goNextCastingQuiz = () => {
     setSh(1)
     setFb('')
     setFbt('')
+    setAnswerDifficulty(null)
     setAnswered(false)
     setInput('')
     setScreen('quiz')
@@ -4643,6 +4569,7 @@ const goNextCastingQuiz = () => {
       setSh(1)
       setResults([])
       setShowAnswers([])
+      setAnswerDifficulty(null)
       setAnswered(false)
       setFb('')
       setFbt('')
@@ -4904,7 +4831,7 @@ const goNextCastingQuiz = () => {
 
 
 
-        await saveLog({
+        const difficulty = await savePlayLog({
           supabase,
           userId: String(currentUser.userId),
           charId: selChar,
@@ -4959,6 +4886,7 @@ const goNextCastingQuiz = () => {
           youtubeKey: m.youtubeKey || null
         }])
 
+        setAnswerDifficulty(difficulty ? { ...difficulty, movieId: m.id, qi } : null)
         setFbt('ok')
         setAnswered(true)
 
@@ -4990,7 +4918,7 @@ const goNextCastingQuiz = () => {
             if (sh < 5) {
               nextH()
             }
-            setFb('이러면 나가린데…')
+            setFb('')
             setFbt('ng')
             return
           }
@@ -5014,7 +4942,7 @@ const goNextCastingQuiz = () => {
           return
         }
 
-        saveLog({
+        savePlayLog({
           supabase,
           userId: String(currentUser.userId),
           charId: selChar,
@@ -5191,7 +5119,7 @@ if (willDie) {
   triggerDeath()
 }
 
-  saveLog({
+  savePlayLog({
     supabase,
     userId: String(currentUser.userId),
     charId: selChar,
@@ -5417,6 +5345,7 @@ useEffect(() => {
     }
     setQi(nqi)
     setSh(1)
+    setAnswerDifficulty(null)
     setAnswered(false)
     setFb('')
     setFbt('')
@@ -6067,6 +5996,8 @@ useEffect(() => {
           setShowReportToast={setShowReportToast}
 
           answered={answered}
+          answerDifficulty={answerDifficulty}
+          wrongCount={wrongCount}
 
           input={input}
           setInput={setInput}

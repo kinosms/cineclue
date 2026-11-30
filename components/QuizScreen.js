@@ -51,6 +51,8 @@ export default function QuizScreen(props) {
     showReportToast,
     setShowReportToast,
     answered,
+    answerDifficulty,
+    wrongCount = 0,
     input,
     setInput,
     suggestions,
@@ -211,6 +213,55 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
   }
 
   const m = pool[qi]
+  const difficulty = answered && fbt === 'ok' && quizMode === 'objective' &&
+    answerDifficulty?.movieId === m.id && answerDifficulty?.qi === qi
+    ? answerDifficulty : null
+  const attempts = Number(difficulty?.prior_attempt_count)
+  const correctCount = Number(difficulty?.prior_correct_count)
+  let difficultyMessage = null
+  if (difficulty && difficulty.prior_attempt_count != null && difficulty.prior_correct_count != null &&
+      Number.isFinite(attempts) && Number.isFinite(correctCount) && attempts >= 20 &&
+      correctCount >= 0 && correctCount <= attempts) {
+    const rate = correctCount / attempts * 100
+    const percent = rate === 0 ? '0%' : rate < 0.01 ? '<0.01%' : rate < 1
+      ? `${Number(rate.toFixed(2))}%` : `${Math.min(rate < 100 ? 99 : 100, Math.round(rate))}%`
+    if (rate === 0 && difficulty.is_first_correct === true) {
+      difficultyMessage = ['정답률 ', percent, ', 처음으로 맞혔어요!']
+    } else if (rate > 0 && rate < 5) {
+      difficultyMessage = ['단 ', percent, '만 맞힌 초고난도 문제예요!']
+    } else if (rate >= 5 && rate < 20) {
+      difficultyMessage = ['단 ', percent, '의 이용자만 맞힌 문제예요!']
+    } else if (rate >= 20 && rate < 40) {
+      difficultyMessage = ['이용자의 ', percent, '만 맞힌 문제예요!']
+    } else if (rate >= 40) {
+      difficultyMessage = ['이용자의 ', percent, '가 맞힌 문제예요.']
+    }
+  }
+  // 출제 시점의 고유 이용자 통계: 첫 오답 이후에만 표시
+  let wrongDifficultyMessage = null
+  const snapshot = m.difficulty_stats
+  if (!answered && quizMode === 'objective' && wrongCount > 0 &&
+      snapshot?.attempt_count != null && snapshot?.correct_count != null) {
+    const n = Number(snapshot.attempt_count)
+    const k = Number(snapshot.correct_count)
+    if (Number.isFinite(n) && Number.isFinite(k) && n >= 20 && k >= 0 && k <= n) {
+      const rate = k / n * 100
+      const percent = rate === 0 ? '0%' : rate < 0.01 ? '<0.01%' : rate < 1
+        ? `${Number(rate.toFixed(2))}%` : `${Math.min(rate < 100 ? 99 : 100, Math.round(rate))}%`
+      wrongDifficultyMessage = rate === 0 ? ['정답률 ', percent, ', 아직 아무도 풀지 못했어요!']
+        : rate < 5 ? ['단 ', percent, '만 풀어낸 초고난도 문제예요!']
+        : rate < 20 ? ['단 ', percent, '의 이용자만 풀었어요!']
+        : rate < 40 ? ['이용자의 ', percent, '만 풀었어요.']
+        : ['이용자의 ', percent, '가 풀었어요.']
+    }
+  }
+  // 통계가 부족할 때 기본 피드백 표시
+  if (!difficultyMessage && answered && fbt === 'ok') {
+    difficultyMessage = ['정답이에요!', '', '']
+  }
+  if (!wrongDifficultyMessage && !answered && quizMode === 'objective' && wrongCount > 0) {
+    wrongDifficultyMessage = ['아직 기회가 있어요!', '', '']
+  }
   const currentMode = MODES.find(mode => mode.key === selGrade)
   const safeSuggestions = suggestions || []
 
@@ -931,7 +982,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
             paddingBottom: '20px',
             flexShrink: 0
           }}>
-            {fb && fbt == 'ok' && (
+            {wrongDifficultyMessage && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -941,8 +992,8 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
                 {/* 메시지 */}
                   <div style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    fontWeight: 500,
                     color: (isPeriodSkin || isAnimation || isAsia || isMystery)
                       ? skin.colors.failMessageText
                       : isKorea || isSciFi
@@ -957,7 +1008,10 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                         ? '0 2px 5px rgba(0,0,0,.95)'
                         : 'none',
                   }}>
-                    {fb}
+                    {wrongDifficultyMessage[0]}<span style={{
+                      color: '#FFD700', fontWeight: 800,
+                      textShadow: '0 1px 3px rgba(0,0,0,.9)'
+                    }}>{wrongDifficultyMessage[1]}</span>{wrongDifficultyMessage[2]}
                   </div>
 
 
@@ -1528,14 +1582,29 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                         {m.title}
                       </div>
 
-                      {/* 신고 버튼 */}
-                      <div style={{
+                      {/* 정답률 메시지 및 신고 버튼 */}
+                      <div style={difficultyMessage ? {
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        gap: 6, marginTop: 4
+                      } : {
                         position: 'absolute',
                         right: 0,
                         top: '50%',
                         transform: 'translateY(-50%)',
                         zIndex: 10
                       }}>
+                        {difficultyMessage && (
+                          <div style={{
+                            fontSize: '0.8rem', minWidth: 0, wordBreak: 'keep-all',
+                            color: (isPeriodSkin || isSpecialSkin) ? skin.colors.reportText : 'rgba(92,91,91,.85)',
+                            textShadow: (isPeriodSkin || isSpecialSkin) ? skin.colors.reportShadow : 'none'
+                          }}>
+                            {difficultyMessage[0]}<span style={{
+                              color: '#FFD700', fontWeight: 800,
+                              textShadow: '0 1px 3px rgba(0,0,0,.9)'
+                            }}>{difficultyMessage[1]}</span>{difficultyMessage[2]}
+                          </div>
+                        )}
                         <button
                           onClick={handleReport}
 
@@ -1557,6 +1626,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                             fontSize: '0.8rem',
                             cursor: 'pointer',
                             padding: 4,
+                            flexShrink: 0,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center'
