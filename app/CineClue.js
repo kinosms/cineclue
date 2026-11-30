@@ -1030,6 +1030,8 @@ const [hasNetworkError, setHasNetworkError] = useState(false)
   // 자동 익명 인증 중복 실행 방지
   const isEnteringRef = useRef(false)
   const [isEntering, setIsEntering] = useState(false)
+  const modePreloadRef = useRef(null)
+  const entryErrorRef = useRef(false)
 
 
   function isNativeApp() {
@@ -2328,12 +2330,26 @@ if (!activeUser) {
       setPosterCount(count || 0)
     }
 
-    // 6. 게임 모드 선택 화면으로 바로 진입
+    // 6. 모드화면 이미지 준비 완료 대기
+    const imagesReady = await withTimeout(
+      modePreloadRef.current || preloadModeImages(),
+      'mode image preload',
+      10000
+    )
+
+    if (!imagesReady) {
+      throw new Error('Mode image preload failed')
+    }
+
+    // 7. 게임 모드 선택 화면 진입
+    entryErrorRef.current = false
     setScreen('grade')
 
   } catch (e) {
 
     console.error('enterCharacterScreen failed', e)
+    entryErrorRef.current = true
+    setHasNetworkError(true)
 
     alert('접속에 실패했습니다. 다시 시도해 주세요.')
 
@@ -2872,14 +2888,38 @@ useEffect(() => {
 
 
 
-  useEffect(() => {
-    MODE_IMAGES.forEach(src => {
-      const img = new Image()
-      img.src = src
+  function preloadModeImages() {
+  const images = [
+    '/icons/collection.webp',
+    '/icons/trophy.webp',
+    '/icons/ranking.webp',
+    '/icons/settings.webp',
+    ...MODE_IMAGES
+  ]
+
+  modePreloadRef.current = Promise.all(
+    images.map(async src => {
+      try {
+        const img = new Image()
+        img.src = src
+        await img.decode()
+        return true
+      } catch (e) {
+        console.warn('Mode image preload failed:', src, e)
+        return false
+      }
     })
-    const networkErrorImg = new Image()
-    networkErrorImg.src = '/network_error.png'
-  }, [])
+  ).then(results => results.every(Boolean))
+
+  return modePreloadRef.current
+}
+
+useEffect(() => {
+  preloadModeImages()
+
+  const networkErrorImg = new Image()
+  networkErrorImg.src = '/network_error.png'
+}, [])
 
 
 
@@ -5784,11 +5824,23 @@ useEffect(() => {
 
             setHasNetworkError(false)
 
-          if (screen !== 'intro') {
+            // 최초 진입 실패 시 다시 로딩
 
-            setScreen('char')
+            if (entryErrorRef.current) {
 
-          }
+              preloadModeImages()
+
+              enterCharacterScreen()
+
+              return
+
+            }
+
+            if (screen !== 'intro') {
+
+              setScreen('grade')
+
+            }
 
         }}
 
