@@ -659,7 +659,7 @@ export default function Collection(props) {
 
     >
 
-      {loadError ? <button onClick={() => setRetry(v => v + 1)}>다시 시도</button> : <>결과 화면에서 포스터를 불러오면 <br />영화 포스터를 모을 수 있어요</>}
+      {loadError ? <button onClick={() => setRetry(v => v + 1)}>다시 시도</button> : <>퀴즈를 맞추면 영화 포스터를 모을 수 있어요.</>}
 
     </div>
 
