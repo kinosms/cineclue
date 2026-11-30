@@ -12,6 +12,7 @@ import {
 export default function SettingsMenu(props) {
 
   const {
+    collectionSharing, sharingBusy, changeCollectionSharing,
     showSettings,
     setShowSettings,
     menuItems,
@@ -26,6 +27,11 @@ export default function SettingsMenu(props) {
     screen, 
     largeIcon = false
   } = props
+
+  const [vibrationOn, setVibrationOn] = useState(true)
+  useEffect(() => {
+    setVibrationOn(localStorage.getItem('cineclue_vibration') !== 'off')
+  }, [showSettings, settingsPage])
 
   const [appVersion, setAppVersion] = useState('1.0.3')
   const [buildNumber, setBuildNumber] = useState('4')
@@ -67,6 +73,7 @@ export default function SettingsMenu(props) {
         <button
           onClick={() => {
             playSound('click')
+            setSettingsPage('설정')
             setShowSettings(true)}}
           style={{
 
@@ -138,131 +145,75 @@ export default function SettingsMenu(props) {
           )}
 
         </button>
-        {showSettings && (
-          <>
-            {/* 배경 클릭 닫기 */}
-            <div
-              onClick={() => setShowSettings(false)}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(0,0,0,0.18)',
-                zIndex: 90
-              }}
-            />
-            {/* 메뉴 */}
-            <div style={{
-              position: 'absolute',
-              top: 'calc(100% + 8px)',
-              right: 0,
-              width: 220,
-              background: '#fff',
-              border: '1px solid #ece8e2',
-              borderRadius: 18,
-              overflow: 'hidden',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.08)',
-              zIndex: 100,
-              animation: 'menuFade .18s ease'
-            }}>
-
-              {menuItems
-
-              .filter(item => !['프로필', '로그인', '로그아웃'].includes(item))
-
-              .map((item, i) => (
-                <div
-                  key={i}
-                  onClick={() => {
-
-                    setSettingsPage(item)
-
-                    setShowSettings(false)
-
-                  }}
-                  style={{
-
-                    padding: '14px 16px',
-
-                    fontSize: '0.82rem',
-
-                    fontWeight: 600,
-
-                    color: '#1a1814',
-
-                    borderTop: 'none',
-
-                    borderRadius: 0,
-
-                    borderBottom: '1px solid #f3f0eb',
-
-                    cursor: 'pointer',
-
-                    margin: 0,
-
-                    width: '100%',
-
-                    background: '#fff',
-
-                    boxSizing: 'border-box'
-
-                  }}
-                >
-                  {item}
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-
         {settingsPage && settingsPage !== '프로필' && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.28)',
-            zIndex: 120,
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center'
+          <div onClick={() => { setSettingsPage(null); setShowSettings(false) }} style={{
+            position:'fixed', inset:0, background:'rgba(0,0,0,.65)', zIndex:120,
+            display:'flex', alignItems:'center', justifyContent:'center'
           }}>
-
-            <div style={{
-              width: '88%',
-              maxWidth: 420,
-              background: '#fff',
-              borderRadius: 22,
-              padding: '24px 20px',
-              boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
-              position: 'relative'
+            <div role="dialog" aria-modal="true" aria-label="설정" onClick={e => e.stopPropagation()} style={{
+              width:'calc(100% - 20px)', maxWidth:460, height:'min(78dvh, 640px)',
+              background:'#f8f1e3', border:'2px solid #c6a15d', borderRadius:18,
+              boxSizing:'border-box', overflow:'hidden', display:'flex', flexDirection:'column',
+              boxShadow:'0 20px 40px rgba(0,0,0,.45)'
             }}>
-
-              {/* 닫기 */}
-              <button
-                onClick={() => {
-                  setSettingsPage(null)}}
+              <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px',borderBottom:'1px solid #d9c7a4',flexShrink:0}}>
+                <strong style={{color:'#33271b'}}>설정</strong>
+                <button aria-label="닫기" onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
                 style={{
-                  position: 'absolute',
-                  top: 14,
-                  right: 14,
-                  border: 'none',
-                  background: 'transparent',
-                  fontSize: '1.2rem',
-                  color: '#999',
-                  cursor: 'pointer'
-                }}
-              >
-                ×
-              </button>
+                  display: 'flex',
 
-              {/* 제목 */}
-              <div style={{
-                fontSize: '1rem',
-                fontWeight: 800,
-                marginBottom: 18,
-                color: '#1a1814'
-              }}>
-                {settingsPage}
+                  alignItems: 'center',
+
+                  justifyContent: 'center',
+
+                  padding: 0,
+
+                  lineHeight: 1,
+                  border:'1px solid #a47b36',
+                  borderRadius:'50%',
+                  width:30,height:30,
+                  background:'transparent',
+                  color:'#33271b',
+                  fontSize:22,
+                  lineHeight:1,
+                  cursor:'pointer'
+                  }}>
+                    <span style={{
+
+                      display: 'block',
+
+                      transform: 'translateY(1px)'
+
+                    }}>
+
+                      ×
+
+                    </span>
+                    </button>
               </div>
+              <div style={{display:'flex',flex:1,minHeight:0}}>
+                <nav style={{width:'30%',flexShrink:0,background:'#332b24',padding:'8px 5px',boxSizing:'border-box',overflowY:'auto'}}>
+                  {['설정', ...(menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item))].map(item => (
+                    <button key={item} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {playSound('click');setSettingsPage(item)}} style={{
+                      display:'block',width:'100%',textAlign:'left',padding:'12px 7px',border:0,borderBottom:'1px solid rgba(255,255,255,.09)',borderRadius:6,
+                      background:settingsPage === item ? '#efc775' : 'transparent',color:settingsPage === item ? '#302315' : '#f8f1e3',fontSize:12,fontWeight:700,whiteSpace:'nowrap',lineHeight:1.5,cursor:'pointer'
+                      }}>
 
+                        {item === '개인정보 처리방침' ? (
+
+                          <>개인정보<br />처리방침</>
+
+                        ) : item === '영화데이터 사용안내' ? (
+
+                          <>영화데이터<br />사용안내</>
+
+                        ) : item}
+
+                      </button>
+                  ))}
+                </nav>
+                <section key={settingsPage} style={{flex:1,minWidth:0,overflowY:'auto',padding:'16px 10px',overflowWrap:'anywhere',overscrollBehavior:'contain'}}>
+                  <div style={{fontSize:'1rem',fontWeight:800,marginBottom:18,color:'#33271b'}}>{settingsPage}</div>
               {/* 내용 */}
               {settingsPage === '소개' && (
                 <div style={{
@@ -344,14 +295,6 @@ export default function SettingsMenu(props) {
 
     </div>
 
-    <div style={{
-
-      borderTop: '1px solid #ece8e2',
-
-      margin: 15
-
-    }} />
-
     <strong>• 포스터 컬렉션</strong>
 
     <div style={{ paddingLeft: 16, marginBottom: 12 }}>
@@ -372,7 +315,7 @@ export default function SettingsMenu(props) {
 
       <br />
 
-      프로필에서 레벨, 칭호, 장르별 숙련도를 확인할 수 있습니다.
+      레벨 타이틀과 장르별 숙련도를 확인할 수 있습니다.
                   </div>
                 </div>
               )}
@@ -466,111 +409,140 @@ export default function SettingsMenu(props) {
 
 
               {settingsPage === '설정' && (
-                <div style={{
-                  fontSize: '0.82rem',
-                  color: '#5f5a55'
-                }}>
-
+                <div>
                   <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 20
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: 6
                   }}>
+                    {[
+                      {
+                        label: '사운드',
+                        icon: '♫',
+                        on: bgmOn,
+                        change: value => {
+                          try { localStorage.setItem('cineclue_bgm', value ? 'on' : 'off') } catch (e) { console.error('settings save', e) }
+                          setBgmOn(value)
+                          setBgmEnabled(value)
 
-                    {/* 사운드 */}
-                    <div style={{ flex: 1 }}>
-                      <div style={{
-                        fontWeight: 800,
-                        marginBottom: 14,
-                        color: '#1a1814'
-                      }}>
-                        사운드
+                          if (value && screen !== 'intro') {
+                            playBgm(
+                              screen === 'result' ? 'resultBgm' : 'mainBgm',
+                              0.25
+                            )
+                          }
+                        }
+                      },
+                      {
+                        label: '효과음',
+                        icon: '◖))',
+                        on: sfxOn,
+                        change: value => {
+                          try { localStorage.setItem('cineclue_sfx', value ? 'on' : 'off') } catch (e) { console.error('settings save', e) }
+                          setSfxOn(value)
+                          setSfxEnabled(value)
+                        }
+                      },
+                      {
+                        label: '진동',
+                        icon: '▯',
+                        on: vibrationOn,
+                        change: value => {
+                          localStorage.setItem(
+                            'cineclue_vibration',
+                            value ? 'on' : 'off'
+                          )
+                          setVibrationOn(value)
+                        }
+                      },
+                      {
+                        label: '포스터 공유',
+                        icon: '▣',
+                        on: collectionSharing,
+                        disabled:
+                          sharingBusy ||
+                          collectionSharing == null ||
+                          !changeCollectionSharing,
+                        change: changeCollectionSharing
+                      }
+                    ].map((item, index) => (
+                      <div
+                        key={item.label}
+                        style={{ display: 'contents' }}
+                      >
+                        {index === 3 && (
+                          <div style={{
+                            gridColumn: '1 / -1',
+                            borderTop: '1px solid #d9c7a4',
+                            margin: '12px 0'
+                          }} />
+                        )}
+
+                        <button
+                          role="switch"
+                          aria-label={item.label}
+                          aria-checked={!!item.on}
+                          disabled={item.disabled}
+                          onClick={() => item.change(!item.on)}
+                          style={{
+                            width: '100%',
+                            height: 96,
+                            minWidth: 0,
+                            boxSizing: 'border-box',
+                            padding: '9px 1px',
+                            border: '1px solid #d6bd8c',
+                            borderRadius: 8,
+                            background: '#fffaf0',
+                            color: '#33271b',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 7,
+                            cursor: item.disabled ? 'default' : 'pointer',
+                            opacity: item.disabled ? 0.5 : 1
+                          }}
+                        >
+                          <span aria-hidden="true" style={{
+                            fontSize: 20,
+                            lineHeight: 1
+                          }}>
+                            {item.icon}
+                          </span>
+
+                          <span style={{
+                            fontSize: 10,
+                            fontWeight: 800,
+                            whiteSpace: 'nowrap',
+                            letterSpacing: '-.5px'
+                          }}>
+                            {item.label}
+                          </span>
+
+                          <span style={{
+                            borderRadius: 20,
+                            padding: '4px 6px',
+                            fontSize: 10,
+                            fontWeight: 800,
+                            background: item.on ? '#a77920' : '#777',
+                            color: '#fff'
+                          }}>
+                            {item.on == null ? '…' : item.on ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
                       </div>
-
-                      <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 22
-                      }}>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <input
-                            type="radio"
-                            name="bgm"
-                            checked={bgmOn}
-                            onChange={() => {
-                              setBgmOn(true)
-                              setBgmEnabled(true)
-
-                              if (screen === 'result') {
-                                playBgm('resultBgm', 0.25)
-                              } else if (screen !== 'intro') {
-                                playBgm('mainBgm', 0.25)
-                              }
-                            }}
-                          />
-                          ON
-                        </label>
-
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <input
-                            type="radio"
-                            name="bgm"
-                            checked={!bgmOn}
-                            onChange={() => {
-                              setBgmOn(false)
-                              setBgmEnabled(false)
-                            }}
-                          />
-                          OFF
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* 효과음 */}
-                    <div style={{ flex: 1 }}>
-                      <div style={{
-                        fontWeight: 800,
-                        marginBottom: 14,
-                        color: '#1a1814'
-                      }}>
-                        효과음
-                      </div>
-
-                      <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 22
-                      }}>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <input
-                            type="radio"
-                            name="sfx"
-                            checked={sfxOn}
-                            onChange={() => {
-                              setSfxOn(true)
-                              setSfxEnabled(true)
-                            }}
-                          />
-                          ON
-                        </label>
-
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <input
-                            type="radio"
-                            name="sfx"
-                            checked={!sfxOn}
-                            onChange={() => {
-                              setSfxOn(false)
-                              setSfxEnabled(false)
-                            }}
-                          />
-                          OFF
-                        </label>
-                      </div>
-                    </div>
-
+                    ))}
                   </div>
+
+                  <p style={{
+                    fontSize: 12,
+                    lineHeight: 1.7,
+                    color: '#685b49',
+                    marginTop: 12
+                  }}>
+                    포스터 공유를 OFF로 설정해도
+                    랭킹에는 개수가 표시됩니다.
+                  </p>
                 </div>
               )}
 
@@ -584,7 +556,7 @@ export default function SettingsMenu(props) {
                   버전 : v{appVersion}
                     <div style={{
                       fontSize: '0.72rem',
-                      color: '#999'
+                      color: '#5f5a55'
                     }}>
 
                       Build : {buildNumber}
@@ -593,10 +565,10 @@ export default function SettingsMenu(props) {
                 </div>
               )}
 
+                </section>
+              </div>
             </div>
-
           </div>
-
         )}
 
       </div>

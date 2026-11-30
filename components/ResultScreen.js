@@ -64,7 +64,6 @@ export default function ResultScreen(props) {
     showAnswers,
     handleShowAnswers,
     getProfileStats,
-    fetchWatchProviders,
     setWatchProviders
   } = props
 
@@ -336,7 +335,7 @@ queueFrame(countUp)
   const tot = baseScore + roundScore
   const nickname = user?.nickname || 'USER'
   const currentGrade = selGrade
-  const hasFail = results.some(r => !r.correct)
+  const hasFail = results.some(r => r.correct !== true && r.id != null && !showAnswers.includes(r.id))
   const char = CHARS.find(c => c.id === selChar)
   const safeRankingSource = Array.isArray(ranking) ? ranking : []
   const patchedRanking = safeRankingSource.map(r => {
@@ -555,6 +554,27 @@ const sortedRanking = [...patchedRanking].sort(
           )}
         </div>
 
+        {results.some(r => r.correct !== true && r.id != null) && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 20px 4px', flexShrink: 0, visibility: hasFail && (skipResultAnimation || showResultButtons) ? 'visible' : 'hidden' }}>
+            <button
+              type="button"
+              aria-label="광고 보고 이번 라운드 모든 정답 보기"
+              onClick={async () => {
+                playSound('click')
+                try { await handleShowAnswers() }
+                catch (e) { showAppToast?.('광고를 불러오지 못했습니다') }
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                padding: '7px 12px', borderRadius: 20, border: '1.5px solid #E8B95D',
+                background: '#30251B', color: '#FFF8E9', fontSize: '0.8rem', fontWeight: 800,
+                lineHeight: 'normal', cursor: 'pointer', boxShadow: '0 3px 6px rgba(0,0,0,.3)', whiteSpace: 'nowrap' }}>
+              정답 보기
+              <span style={{ background: '#FFD15C', color: '#21170D', borderRadius: 4,
+                padding: '1px 5px', fontSize: '0.75rem', fontWeight: 900, lineHeight: 1 }}>AD</span>
+            </button>
+          </div>
+        )}
+
         {/* 리스트 영역  */}
         <div style={{
 
@@ -646,19 +666,12 @@ const sortedRanking = [...patchedRanking].sort(
                   return (
                     <div
                       key={i}
-                      onClick={async () => {
+                      onClick={() => {
                         if (!isRevealed || !hasMovieInfo) return
 
                         playSound('click')
 
-                        const providers = r.tmdb_id
-                          ? await fetchWatchProviders(
-                              r.tmdb_id,
-                              r.tmdb_media_type || 'movie'
-                            )
-                          : []
-
-                        setWatchProviders(providers)
+                        setWatchProviders(r.roundWatchProviders || [])
                         setMovieCard(r)
                         setMovieCardFlipped(false)
                         setShowMovieCard(true)
@@ -732,7 +745,7 @@ const sortedRanking = [...patchedRanking].sort(
                           }))
 
                         }}
-                          src={`https://image.tmdb.org/t/p/w500${r.poster_path}`}
+                          src={`https://image.tmdb.org/t/p/w185${r.poster_path}`}
                           alt={r.title || ''}
                           loading="eager"
                           decoding="sync"
@@ -815,7 +828,7 @@ const sortedRanking = [...patchedRanking].sort(
 
                     )}
 
-                      {/* 오답 - 정답보기 버튼 */}
+                      {/* 오답 - FAIL 이미지 */}
                       {!isRevealed && (
                         <div style={{
                           position: 'absolute',
@@ -826,59 +839,13 @@ const sortedRanking = [...patchedRanking].sort(
                           justifyContent: 'center',
                         }}>
 
-                          <div style={{
-                            fontSize: '2rem',
-                            fontWeight: 900,
-                            color: 'rgba(255,255,255,.18)'
-                          }}>
-                            ?
-                          </div>
+                          <img
+                            src="/skins/default/fail.webp"
+                            alt="FAIL"
+                            style={{ width: '72%', height: 'auto', maxHeight: '45%', objectFit: 'contain', pointerEvents: 'none' }}
+                          />
 
-                          <button
-                            onClick={async (e) => {
-                              e.stopPropagation()
-                              playSound('click')
 
-                              try {
-                                await handleShowAnswers(r)
-                              } catch (e) {
-                                console.error('RESULT_BUTTON_ERROR=', e)
-                                showAppToast?.('광고를 불러오지 못했습니다')
-                              }
-                            }}
-                            style={{
-                              position: 'absolute',
-                              whiteSpace: 'nowrap',
-                              width: 'max-content',
-                              bottom: 12,
-                              left: '50%',
-                              transform: 'translateX(-50%)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 4,
-                              padding: '7px 12px',
-                              borderRadius: 7,
-                              border: 'none',
-                              background: '#9d3642',
-                              color: '#fff',
-                              fontSize: '0.65rem',
-                              fontWeight: 700,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            정답보기
-
-                            <span style={{
-                              padding: '2px 4px',
-                              borderRadius: 4,
-                              background: '#fff',
-                              color: '#252525',
-                              fontSize: '0.4rem'
-                            }}>
-                              AD
-                            </span>
-                          </button>
                         </div>
                       )}
 
@@ -952,10 +919,8 @@ const sortedRanking = [...patchedRanking].sort(
                   flex: 1,
                   height: 54,
                   borderRadius: 14,
-                  background: (isSciFi || isKorea || selGrade === 'anime' || selGrade === 'thriller' || selGrade === 'hk')
-                    ? `url(${skin.buttons.nextQuiz}) center / 100% 100% no-repeat`
-                    : isHorrorParty
-                      ? `url(${skin.buttons.nextHint}) center / 100% 100% no-repeat`
+                  background: !isDefaultSkin
+                    ? `url(${skin.buttons.common}) center / 100% 100% no-repeat`
                       : '#e3d5bc',
 
                   color: (isSciFi || isKorea || selGrade === 'anime' || selGrade === 'thriller' || selGrade === 'hk')
@@ -1004,10 +969,8 @@ const sortedRanking = [...patchedRanking].sort(
                 flex: 1,
                 height: 54,
                 borderRadius: isDefaultSkin ? 14 : 12,
-                background: (isSciFi || isKorea || selGrade === 'anime' || selGrade === 'thriller' || selGrade === 'hk')
-                  ? `url(${skin.buttons.nextQuiz}) center / 100% 100% no-repeat`
-                  : isHorrorParty
-                    ? `url(${skin.buttons.nextHint}) center / 100% 100% no-repeat`
+                background: !isDefaultSkin
+                    ? `url(${skin.buttons.common}) center / 100% 100% no-repeat`
                     : '#fff',
 
                 color: (isSciFi || isKorea || selGrade === 'anime' || selGrade === 'thriller' || selGrade === 'hk')

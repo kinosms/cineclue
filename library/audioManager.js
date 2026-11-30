@@ -24,6 +24,23 @@ const SOUND_MAP = {
   levelup: '/levelup.mp3',
 }
 
+const introAudioUrls = {}
+
+export function getIntroAudioTasks() {
+  return Object.entries(SOUND_MAP).filter(([name]) => name !== 'bgm').map(([name, src]) => async () => {
+    if (introAudioUrls[src]) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 12000)
+    try {
+      const response = await fetch(src, { signal: controller.signal })
+      if (!response.ok) throw new Error(`Audio ${response.status}: ${src}`)
+      const blob = await response.blob()
+      if (!blob.size) throw new Error(`Empty audio: ${src}`)
+      introAudioUrls[src] = URL.createObjectURL(blob)
+    } finally { clearTimeout(timer) }
+  })
+}
+
 const audioPools = {}
 const poolIndex = {}
 
@@ -33,7 +50,7 @@ let bgmEnabled = true
 let sfxEnabled = true
 
 function createAudio(src) {
-  const audio = new Audio(src)
+  const audio = new Audio(introAudioUrls[src] || src)
   audio.preload = 'auto'
   audio.load()
   return audio
@@ -100,19 +117,21 @@ export function playSound(name, volume = 0.65) {
 
   if (typeof window === 'undefined') return
 
-  if (!sfxEnabled) return
+  if (
 
-  // 오답 진동 효과
+    name === 'wrong' &&
 
-  if (name === 'wrong' && Capacitor.isNativePlatform()) {
+    Capacitor.isNativePlatform() &&
 
-    Haptics.impact({
+    localStorage.getItem('cineclue_vibration') !== 'off'
 
-      style: ImpactStyle.Light
+  ) {
 
-    }).catch(() => {})
+    Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
 
   }
+
+  if (!sfxEnabled) return
 
   const pool = getPool(name, 4)
 
@@ -177,6 +196,12 @@ export function playBgm(name = 'mainBgm', volume = 0.25) {
 
   if (!src) return
 
+  if (bgmAudio && currentBgm === name) {
+    bgmAudio.volume = volume
+    if (bgmAudio.paused) bgmAudio.play().catch(() => {})
+    return
+  }
+
   // 같은 BGM이 이미 재생 중이면 그대로 유지
 
   if (bgmAudio && currentBgm === name && !bgmAudio.paused) return
@@ -191,7 +216,7 @@ export function playBgm(name = 'mainBgm', volume = 0.25) {
 
   }
 
-  bgmAudio = new Audio(src)
+  bgmAudio = new Audio(introAudioUrls[src] || src)
 
   bgmAudio.loop = true
 
@@ -321,3 +346,10 @@ export function pauseBgmForVideo() {
 }
 
 
+
+export function pauseAudioForBackground() {
+  bgmAudio?.pause()
+  Object.values(audioPools).forEach(pool => pool.forEach(audio => {
+    try { audio.pause(); audio.currentTime = 0 } catch (e) {}
+  }))
+}

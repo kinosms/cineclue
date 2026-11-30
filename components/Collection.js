@@ -9,6 +9,9 @@ export default function Collection(props) {
   const {
 
     authUser,
+    onClose,
+    onLoadFailure,
+    collectionOwnerName,
 
     supabase,
 
@@ -39,142 +42,151 @@ export default function Collection(props) {
 
   } = props
 
+  const cardRequestRef = useRef(0)
+  useEffect(() => () => { cardRequestRef.current++ }, [])
+  async function openCollectionCard(poster) {
+    const movie = poster.movie_data
+    if (!movie) return
+    const request = ++cardRequestRef.current
+    setWatchProviders([])
+    setMovieCard(movie)
+    setMovieCardFlipped(false)
+    setShowMovieCard(true)
+    const providers = await fetchWatchProviders(movie.tmdb_id || movie.tmdbId, movie.tmdb_media_type || movie.media_type || 'movie')
+    if (request === cardRequestRef.current) setWatchProviders(providers)
+  }
   const scrollRef = useRef(null)
+  const [loadError, setLoadError] = useState(false)
   const [ready, setReady] = useState(false)
   const [posters, setPosters] = useState([])
   const [collectionLayout, setCollectionLayout] = useState('stack')
   const [sortType, setSortType] = useState('recent')
   
 
-async function preloadImages(urls = []) {
-  await Promise.all(
-    urls.map(src => {
-      return new Promise(resolve => {
-        const img = new Image()
-        img.src = src
-        img.onload = resolve
-        img.onerror = resolve
-      })
-    })
-  )
-}
-
-const loadCollections = async (nextSortType = sortType) => {
+  const PAGE = 30
+  const [total, setTotal] = useState(0)
+  const [moreLoading, setMoreLoading] = useState(false)
+  const [moreError, setMoreError] = useState(false)
+  const [viewport, setViewport] = useState({ pos: 0, width: 360, height: 600 })
+  const requestRef = useRef(null)
+  const offsetRef = useRef(0)
+  const totalRef = useRef(0)
+  const busyRef = useRef(false)
+  const layoutRef = useRef(collectionLayout)
+  layoutRef.current = collectionLayout
   const targetUserId = collectionTargetUserId || authUser?.id
 
-  if (!targetUserId) {
-    setPosters([])
-    setReady(true)
-    return
+  async function preloadImages(rows, signal) {
+    const size = layoutRef.current === 'stack' ? 'w342' : 'w185'
+    const urls = rows.slice(0, 10).map(p => p.movie_data?.poster_path
+      ? `https://image.tmdb.org/t/p/${size}${p.movie_data.poster_path}` : '/no_poster.webp')
+    const deadline = Date.now() + 2000
+    let cursor = 0
+    await Promise.all(Array.from({ length: Math.min(5, urls.length) }, async () => {
+      while (!signal.aborted && cursor < urls.length && Date.now() < deadline) {
+        const src = urls[cursor++]
+        await new Promise(resolve => {
+          const img = new Image()
+          const done = () => {
+            clearTimeout(timer)
+            signal.removeEventListener('abort', done)
+            img.onload = img.onerror = null
+            resolve()
+          }
+          const timer = setTimeout(done, Math.max(0, deadline - Date.now()))
+          signal.addEventListener('abort', done, { once: true })
+          img.onload = img.onerror = done
+          img.src = src
+        })
+      }
+    }))
   }
 
-  let query = supabase
-    .from('collections')
-    .select('*')
-    .eq('user_id', targetUserId)
-
-  if (nextSortType === 'name') {
-    query = query.order('movie_title', { ascending: true })
-  } else {
-    query = query.order('viewed_at', { ascending: false })
-  }
-
-  const { data, error } = await query
-
-  if (error) {
-    console.error(error)
-    setPosters([])
-    setReady(true)
-    return
-  }
-
-  const collectionRows = data || []
-
-const movieIds = [...new Set(
-
-  collectionRows
-
-    .map(p => p.movie_data?.id)
-
-    .filter(id => id != null)
-
-)]
-
-let movieMap = new Map()
-
-if (movieIds.length > 0) {
-
-  const { data: movieRows, error: movieError } = await supabase
-
-    .from('movies')
-
-    .select('id, poster_path')
-
-    .in('id', movieIds)
-
-  if (!movieError) {
-
-    movieMap = new Map(
-
-      (movieRows || []).map(m => [m.id, m])
-
-    )
-
-  } else {
-
-    console.error('컬렉션 포스터 조회 실패', movieError)
-
-  }
-
-}
-
-const postersData = collectionRows.map(p => {
-
-  const latestMovie = movieMap.get(p.movie_data?.id)
-
-  return {
-
-    ...p,
-
-    movie_data: {
-
-      ...p.movie_data,
-
-      poster_path:
-
-        latestMovie?.poster_path?.trim() ||
-
-        p.movie_data?.poster_path ||
-
-        null
-
+  async function loadPage(controller, first = false) {
+    if (busyRef.current || controller.signal.aborted) return
+    if (!first && offsetRef.current >= totalRef.current) return
+    busyRef.current = true
+    setMoreLoading(!first)
+    setMoreError(false)
+    const signal = controller.signal
+    let timeout
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => {
+        controller.abort()
+        reject(new Error('Collection timeout'))
+      }, 5000)
+    })
+    try {
+      if (!targetUserId) { setReady(true); return }
+      const { data, error } = await Promise.race([supabase.rpc('cineclue_collection_page', {
+        target_id: String(targetUserId), sort_mode: sortType,
+        page_offset: offsetRef.current, page_size: PAGE
+      }).abortSignal(signal), deadline])
+      clearTimeout(timeout)
+      if (error) throw error
+      if (requestRef.current !== controller) return
+      if (signal.aborted) throw new Error('Collection timeout')
+      const rows = data?.rows || []
+      if (first) await preloadImages(rows, signal)
+      if (requestRef.current !== controller) return
+      if (signal.aborted) throw new Error('Collection timeout')
+      offsetRef.current += rows.length
+      totalRef.current = Number(data?.total || 0)
+      if (!rows.length) totalRef.current = offsetRef.current
+      setTotal(Number(data?.total || 0))
+      setPosters(prev => first ? rows : [...prev, ...rows.filter(r => !prev.some(p => p.movie_id === r.movie_id))])
+      setReady(true)
+    } catch (error) {
+      if (requestRef.current !== controller) return
+      console.error('collection page', error)
+      if (first) {
+        if (onLoadFailure) onLoadFailure()
+        else { setLoadError(true); setReady(true) }
+      }
+      else setMoreError(true)
+    } finally {
+      clearTimeout(timeout)
+      if (requestRef.current === controller) {
+        busyRef.current = false
+        setMoreLoading(false)
+        if (signal.aborted) requestRef.current = new AbortController()
+      }
     }
-
   }
 
-})
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    requestRef.current = controller
+    busyRef.current = false
+    offsetRef.current = totalRef.current = 0
+    setTotal(0); setPosters([]); setReady(false); setLoadError(false)
+    setViewport(v => ({ ...v, pos: 0 }))
+    loadPage(controller, true)
+    return () => { requestRef.current?.abort(); requestRef.current = null }
+  }, [supabase, authUser?.id, targetUserId, sortType, retry])
 
+  function updateViewport() {
+    const el = scrollRef.current
+    if (!el) return
+    const stack = collectionLayout === 'stack'
+    setViewport({ pos: stack ? el.scrollLeft : el.scrollTop, width: el.clientWidth, height: el.clientHeight })
+    const remaining = stack ? el.scrollWidth - el.scrollLeft - el.clientWidth : el.scrollHeight - el.scrollTop - el.clientHeight
+    if (remaining < 650 && !moreError && requestRef.current) loadPage(requestRef.current)
+  }
 
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!ready || !el) return
+    updateViewport()
+    const observer = new ResizeObserver(updateViewport)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ready, collectionLayout, posters.length, moreError])
 
-  const preloadTargets = postersData
-    .slice(0, 12)
-    .map(p =>
-      p.movie_data?.poster_path
-        ? `https://image.tmdb.org/t/p/w342${p.movie_data.poster_path}`
-        : '/no_poster.webp'
-    )
-
-  setPosters(postersData)
-  setReady(true)
-  preloadImages(preloadTargets)
-}
-
-useEffect(() => {
-  loadCollections('recent')
-}, [supabase, authUser?.id, collectionTargetUserId])
-
- 
-
+  function retryMore() {
+    if (requestRef.current) loadPage(requestRef.current)
+  }
 
   if (!ready) {
 
@@ -214,39 +226,15 @@ useEffect(() => {
 
   }
 
-  const sortedPosters =
-
-    [...posters].sort((a, b) => {
-
-      if (sortType === 'name') {
-
-        return (a.movie_title || a.movie_data?.title || '')
-
-          .localeCompare(
-
-            b.movie_title || b.movie_data?.title || '',
-
-            'ko'
-
-          )
-
-      }
-
-      return new Date(b.viewed_at)
-
-        - new Date(a.viewed_at)
-
-    })
-
-    const visiblePosters =
-
-    collectionLayout === 'stack'
-
-      ? sortedPosters.slice(0, 80)
-
-      : sortedPosters
-
-
+  const sortedPosters = posters
+  const stack = collectionLayout === 'stack'
+  const rowHeight = Math.max(1, (viewport.width - 34) / 3 * 1.5 + 3)
+  const start = stack ? Math.max(0, Math.floor(viewport.pos / 130) - 5)
+    : Math.max(0, Math.floor((viewport.pos - 26) / rowHeight) - 3) * 3
+  const end = Math.min(posters.length, stack
+    ? Math.ceil((viewport.pos + viewport.width) / 130) + 6
+    : (Math.ceil((viewport.pos + viewport.height) / rowHeight) + 4) * 3)
+  const visiblePosters = posters.slice(start, end)
 
   return (
     <div
@@ -324,7 +312,8 @@ useEffect(() => {
 
           onClick={() => {
 
-            setScreen(collectionReturnScreen)
+            if (onClose) onClose()
+            else setScreen(collectionReturnScreen)
 
           }}
 
@@ -398,7 +387,7 @@ useEffect(() => {
 
         >
 
-          MY COLLECTION
+          {collectionOwnerName ? `${collectionOwnerName} COLLECTION` : 'MY COLLECTION'}
 
         </div>
 
@@ -449,7 +438,7 @@ useEffect(() => {
 
           >
 
-            {posters.length} archived movies
+            {total.toLocaleString()} archived movies
 
           </div>
 
@@ -652,7 +641,7 @@ useEffect(() => {
 
     >
 
-      아직 수집된 포스터가 없습니다
+      {loadError ? '컬렉션을 열람할 수 없습니다' : '아직 수집된 포스터가 없습니다'}
 
     </div>
 
@@ -670,9 +659,7 @@ useEffect(() => {
 
     >
 
-      결과 화면에서 포스터를 불러오면 <br />
-
-      영화 포스터를 모을 수 있어요
+      {loadError ? <button onClick={() => setRetry(v => v + 1)}>다시 시도</button> : <>결과 화면에서 포스터를 불러오면 <br />영화 포스터를 모을 수 있어요</>}
 
     </div>
 
@@ -685,6 +672,8 @@ useEffect(() => {
         <div
 
           ref={scrollRef}
+          onScroll={updateViewport}
+          key="stack"
 
           style={{
 
@@ -714,7 +703,9 @@ useEffect(() => {
 
         >
 
-          {visiblePosters.map((poster, index) => {
+          {start > 0 && <div style={{flexShrink:0,width: start * 130 + 125}} />}
+          {visiblePosters.map((poster, localIndex) => {
+            const index = start + localIndex
 
             const rotate =
 
@@ -727,24 +718,9 @@ useEffect(() => {
             return (
 
               <div
-                key={index}
+                key={poster.movie_id}
 
-                onClick={async() => {
-                  const movie = poster.movie_data
-                  const providers = await fetchWatchProviders(
-                    movie.tmdb_id || movie.id,
-                    movie.tmdb_media_type
-                  )
-
-                  setWatchProviders(providers)
-
-                  setMovieCard(movie)
-
-                  setMovieCardFlipped(false)
-
-                  setShowMovieCard(true)
-
-                }}
+                onClick={() => openCollectionCard(poster)}
 
                 style={{
 
@@ -807,7 +783,7 @@ useEffect(() => {
 
                   }
                   alt={poster.movie_data?.title}
-                  loading={index < 12 ? 'eager' : 'lazy'}
+                  loading={localIndex < 10 ? 'eager' : 'lazy'}
                   decoding="async"
                   draggable={false}
                   style={{
@@ -818,7 +794,8 @@ useEffect(() => {
                     pointerEvents: 'none'
                   }}
                   onError={(e) => {
-                    e.currentTarget.src = '/noposter.jpg'
+                    e.currentTarget.onerror = null
+                    if (!e.currentTarget.src.endsWith('/no_poster.webp')) e.currentTarget.src = '/no_poster.webp'
                   }}
                 />
 
@@ -877,6 +854,8 @@ useEffect(() => {
             )
 
           })}
+          {end < posters.length && <div style={{flexShrink:0,width:(posters.length-end)*130}} />}
+          {(moreLoading || moreError) && <button style={{flexShrink:0,alignSelf:"center"}} onClick={retryMore} disabled={moreLoading}>{moreLoading ? "Loading…" : "다시 시도"}</button>}
 
         </div>
 
@@ -884,7 +863,7 @@ useEffect(() => {
 
         /* GRID VIEW */
 
-        <div
+        <div ref={scrollRef} onScroll={updateViewport} key="grid"
           style={{
             flex: 1,
             overflowY: 'auto',
@@ -892,6 +871,7 @@ useEffect(() => {
           }}
         >
 
+          <div style={{height: Math.floor(start / 3) * rowHeight}} />
           <div
             style={{
               display: 'grid',
@@ -900,20 +880,12 @@ useEffect(() => {
             }}
           >
 
-            {visiblePosters.map((poster, index) => (
+            {visiblePosters.map((poster, localIndex) => (
 
               <div
-                key={index}
+                key={poster.movie_id}
 
-                onClick={() => {
-
-                  setMovieCard(poster.movie_data)
-
-                  setMovieCardFlipped(false)
-
-                  setShowMovieCard(true)
-
-                }}
+                onClick={() => openCollectionCard(poster)}
 
                 style={{
                   aspectRatio: '2 / 3',
@@ -927,13 +899,13 @@ useEffect(() => {
                 <img
                   src={
                     poster.movie_data?.poster_path
-                      ? `https://image.tmdb.org/t/p/w342${poster.movie_data.poster_path}`
+                      ? `https://image.tmdb.org/t/p/w185${poster.movie_data.poster_path}`
                       : '/no_poster.webp'
                   }
 
                   alt={poster.movie_data?.title}
 
-                  loading={index < 12 ? 'eager' : 'lazy'}
+                  loading={localIndex < 10 ? 'eager' : 'lazy'}
 
                   decoding="async"
 
@@ -948,7 +920,8 @@ useEffect(() => {
                   }}
 
                   onError={(e) => {
-                    e.currentTarget.src = '/noposter.jpg'
+                    e.currentTarget.onerror = null
+                    if (!e.currentTarget.src.endsWith('/no_poster.webp')) e.currentTarget.src = '/no_poster.webp'
                   }}
                 />
 
@@ -957,6 +930,8 @@ useEffect(() => {
             ))}
 
           </div>
+          <div style={{height: (Math.ceil(posters.length / 3) - Math.ceil(end / 3)) * rowHeight}} />
+          {(moreLoading || moreError) && <button onClick={retryMore} disabled={moreLoading}>{moreLoading ? "Loading…" : "다시 시도"}</button>}
 
         </div>
 

@@ -6,6 +6,7 @@ import { useRef } from 'react'
 export default function ModeScreen(props) {
 
   const {
+    collectionSharing, sharingBusy, changeCollectionSharing,
     setQuizMode,
     quizMode,
     ERA_MODES,
@@ -166,7 +167,27 @@ async function handleModeStart(m) {
 }
 
   return (
-    <div>
+
+    <div
+
+      aria-hidden={screen !== 'grade'}
+
+      inert={screen !== 'grade' ? '' : undefined}
+
+      style={{
+
+        position: screen === 'grade' ? 'relative' : 'fixed',
+
+        inset: screen === 'grade' ? undefined : 0,
+
+        visibility: screen === 'grade' ? 'visible' : 'hidden',
+
+        pointerEvents: screen === 'grade' ? 'auto' : 'none'
+
+      }}
+
+    >
+
       <div style={{
 
         width: '100%',
@@ -419,6 +440,9 @@ async function handleModeStart(m) {
 
   {/* 설정 */}
   <SettingsMenu
+    collectionSharing={collectionSharing}
+    sharingBusy={sharingBusy}
+    changeCollectionSharing={changeCollectionSharing}
     showSettings={showSettings}
     setShowSettings={setShowSettings}
     menuItems={menuItems}

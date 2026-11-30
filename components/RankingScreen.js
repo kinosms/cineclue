@@ -1,8 +1,9 @@
 'use client'
+import { useState } from 'react'
 import { playSound } from '../library/audioManager'
 import { getModeSkin } from './ModeSkins'
 import DefaultAnimatedBackground from './DefaultAnimatedBackground'
-export default function RankingScreen({ ranking, currentUser, selGrade, displayScore, CHARS, CharAvatar, authUser, showAppToast, setProfileStats, setProfileUser, setAnimateStats, getProfileStats, supabase, setShowProfile, onClose, loading, LEVEL_TITLES = {} }) {
+export default function RankingScreen({ onOpenCollection, ranking, currentUser, selGrade, displayScore, CHARS, CharAvatar, authUser, showAppToast, setProfileStats, setProfileUser, setAnimateStats, getProfileStats, supabase, setShowProfile, onClose, loading, rankingError, LEVEL_TITLES = {} }) {
   const isSciFi = selGrade === 'sf'
   const isHorrorParty = selGrade === 'horror'
   const skin = getModeSkin(selGrade)
@@ -11,9 +12,26 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
   const points = Number(displayScore ?? currentUser?.score ?? 0) || 0
   const level = Math.floor(Math.max(0, points) / 50000) + 1
   const title = LEVEL_TITLES[Math.min(level, 100)] || ""
-  const sorted = [...(ranking || [])].map(r => String(r.user_id) === String(currentUser?.userId) ? {...r, score: displayScore ?? r.score} : r).sort((a,b) => b.score-a.score)
-  let lastRank = 1
-  const ranked = sorted.map((r,i) => ({...r, rank: lastRank = i && r.score === sorted[i-1].score ? lastRank : i+1}))
+  const [rankingTab, setRankingTab] = useState('score')
+  const isCollection = rankingTab === 'collection'
+  const myPosterCount = Number((ranking || []).find(r => String(r.user_id) === String(currentUser?.userId))?.poster_count || 0)
+  const darkPanel = isSciFi || isHorrorParty
+  const posterDecoration = count => ({
+    color: count >= 500 ? (darkPanel ? '#e0aaff' : '#7926ad')
+      : count >= 200 ? (darkPanel ? '#ff9280' : '#b52c20')
+      : count >= 100 ? (darkPanel ? '#ffd580' : '#9a6200')
+      : count >= 50 ? (darkPanel ? '#d5dce5' : '#626b78') : 'inherit',
+    textShadow: count >= 50 ? (darkPanel ? '0 0 6px currentColor' : '0 1px 2px rgba(0,0,0,.12)') : 'none'
+  })
+  const renderPosterCount = count => <span style={{whiteSpace:'nowrap',...posterDecoration(count)}}>{Number(count || 0).toLocaleString()}개</span>
+  const collectionButton = r => {
+    const allowed = r?.collection_shared === true || String(r?.user_id) === String(authUser?.id)
+    return <button disabled={!allowed} onClick={() => { playSound('click'); onOpenCollection?.(r) }} style={{height:24,minWidth:76,border:0,borderRadius:4,fontSize:'0.6rem',fontWeight:800,background:allowed?'#80551f':'#d8d2c7',color:allowed?'#fff5df':'#655d50',cursor:allowed?'pointer':'default',whiteSpace:'nowrap'}}>{allowed?'컬렉션 보기':'비공개'}</button>
+  }
+  const sorted = [...(ranking || [])].map(r => String(r.user_id) === String(currentUser?.userId) ? {...r, score: displayScore ?? r.score} : r).filter(r => !isCollection || Number(r.poster_count) > 0).sort((a,b) =>
+    (isCollection ? Number(b.poster_count || 0) - Number(a.poster_count || 0) : Number(b.score || 0) - Number(a.score || 0)) ||
+    (Date.parse(b.last_played || '') || 0) - (Date.parse(a.last_played || '') || 0) || String(a.user_id).localeCompare(String(b.user_id)))
+  const ranked = sorted.map((r,i) => ({...r, rank: i+1}))
   const rankingSkin = {
 
   panelBg: isSciFi
@@ -78,14 +96,10 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
   return <div style={{position:'fixed', inset:0, zIndex:100, display:'flex', justifyContent:'center', background:'#242628'}}>
     <div style={{position:'relative', isolation:'isolate', width:'100%', maxWidth:480, height:'100dvh', boxSizing:'border-box', display:'flex', flexDirection:'column', padding:'calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom))', background:skin.key !== 'default' ? `url(${skin.background}) center / cover no-repeat` : '#F7EBDD'}}>
       {skin.key === 'default' && <DefaultAnimatedBackground />}
-      <div style={{position:'relative',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1.35fr) auto auto',alignItems:'center',gap:6,flexShrink:0,minHeight:76,boxSizing:'border-box',padding:'8px 24px 8px 8px',marginBottom:12,borderRadius:12,background:rankingSkin.panelBg,border:`2px solid ${rankingSkin.panelBorder}`,boxShadow:'0 5px 15px rgba(0,0,0,.35), inset 0 0 0 2px rgba(255,255,255,.12)',color:rankingSkin.text,minWidth:0}}>
-        <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,minWidth:0}}>
-          <CharAvatar charId={selChar} size={34}/>
-          <div style={{fontSize:'0.68rem',fontWeight:700,textAlign:'center',overflowWrap:'anywhere',lineHeight:1.2,maxWidth:'100%'}}>{currentUser?.nickname || 'USER'}</div>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8,flexShrink:0}}>
+        <div style={{display:'flex',padding:3,gap:3,borderRadius:9,background:'#30271e',border:'1px solid #b69a65'}}>
+          {[['score','점수'],['collection','컬렉션']].map(([key,label]) => <button key={key} aria-pressed={rankingTab === key} onClick={() => { if (rankingTab !== key) { playSound('click'); setRankingTab(key) } }} style={{height:30,minWidth:64,padding:'0 12px',border:0,borderRadius:6,fontSize:'0.75rem',fontWeight:800,cursor:'pointer',background:rankingTab === key ? '#f2cf83' : 'transparent',color:rankingTab === key ? '#30271e' : '#fff1d5'}}>{label}</button>)}
         </div>
-        <div style={{fontSize:'0.95rem',fontWeight:800,lineHeight:1.2,textAlign:'center',minWidth:0,overflowWrap:'anywhere'}}>{title}</div>
-        <div style={{fontSize:'1rem',fontWeight:900,color:isSciFi?'#78efff':isHorrorParty?'#ffd19a':'#80551f',whiteSpace:'nowrap'}}>Lv.{level}</div>
-        <div style={{fontSize:'clamp(1rem, 4.5vw, 1.4rem)',fontWeight:900,color:rankingSkin.text,whiteSpace:'nowrap'}}>{points.toLocaleString()}점</div>
         <button
 
   aria-label="닫기"
@@ -100,15 +114,15 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
 
   style={{
 
-    position: 'absolute',
+    position: 'relative',
 
-    top: 4,
+    top: 0,
 
-    right: 4,
+    right: 0,
 
-    width: 20,
+    width: 28,
 
-    height: 20,
+    height: 28,
 
     padding: 0,
 
@@ -174,12 +188,23 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
 
 </button>
       </div>
-      <div style={{flex:1,minHeight:0,position:'relative'}}>
-        {loading || !ranked.length ? <div style={{height:'100%',display:'grid',placeItems:'center',background:rankingSkin.panelBg,border:`2px solid ${rankingSkin.panelBorder}`,borderRadius:12,color:rankingSkin.text}}>{loading ? 'loading...' : '랭킹 정보가 없습니다'}</div> : <>
+      <div style={{position:'relative',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1.35fr) auto auto',alignItems:'center',gap:6,flexShrink:0,height:76,minHeight:76,boxSizing:'border-box',padding:'8px 10px',marginBottom:12,borderRadius:12,background:rankingSkin.panelBg,border:`2px solid ${rankingSkin.panelBorder}`,boxShadow:'0 5px 15px rgba(0,0,0,.35), inset 0 0 0 2px rgba(255,255,255,.12)',color:rankingSkin.text,minWidth:0}}>
+        <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,minWidth:0}}>
+          <CharAvatar charId={selChar} size={34}/>
+          <div style={{fontSize:'0.68rem',fontWeight:700,textAlign:'center',overflowWrap:'anywhere',lineHeight:1.2,maxWidth:'100%'}}>{currentUser?.nickname || 'USER'}</div>
+        </div>
+        <div style={{fontSize:'0.95rem',fontWeight:800,lineHeight:1.2,textAlign:'center',minWidth:0,overflowWrap:'anywhere'}}>{title}</div>
+        <div style={{fontSize:'1rem',fontWeight:900,color:isSciFi?'#78efff':isHorrorParty?'#ffd19a':'#80551f',whiteSpace:'nowrap'}}>{isCollection ? '포스터 수' : `Lv.${level}`}</div>
+        <div style={{fontSize:'clamp(1rem, 4.5vw, 1.4rem)',fontWeight:900,color:rankingSkin.text,whiteSpace:'nowrap'}}>{isCollection ? renderPosterCount(myPosterCount) : `${points.toLocaleString()}점`}</div>
+
+      </div>
+      <div key={rankingTab} style={{flex:1,minHeight:0,position:'relative',animation:'rankingDrop .3s ease-out both',overflow:'hidden'}}>
+        <style>{`@keyframes rankingDrop {from {opacity:0;transform:translateY(-16px)} to {opacity:1;transform:translateY(0)}}`}</style>
+        {loading || rankingError || !ranked.length ? <div style={{height:'100%',display:'grid',placeItems:'center',background:rankingSkin.panelBg,border:`2px solid ${rankingSkin.panelBorder}`,borderRadius:12,color:rankingSkin.text}}>{loading ? 'loading...' : rankingError ? '랭킹을 불러오지 못했습니다. 다시 열어 주세요.' : '랭킹 정보가 없습니다'}</div> : <>
                 {(() => {
                   const safeRanking = Array.isArray(ranked) ? ranked : []
                   const safeUsers = Array.isArray(users) ? users : []
-                  const TOP_LIMIT = 10
+                  const TOP_LIMIT = 20
                   const myRankIndex = safeRanking.findIndex(
                     r =>
                       String(r.user_id) === String(currentUser?.userId)
@@ -275,7 +300,9 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
 
                             marginBottom: 0,
 
-                            minHeight: 36,
+                            height: 66,
+                            boxSizing: 'border-box',
+                            minHeight: 66,
 
                             display: 'flex',
 
@@ -539,12 +566,13 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
 
               }}>
 
-                {r ? Number(r.score || 0).toLocaleString() : '0'}
+                {isCollection ? renderPosterCount(Number(r?.poster_count || 0)) : (r ? Number(r.score || 0).toLocaleString() : '0')}
 
               </div>
 
               {/* 최고 연속 정답 기록 */}
-              {Number(r?.max_streak || 0) > 0 && (
+              {isCollection && collectionButton(r)}
+              {!isCollection && Number(r?.max_streak || 0) > 0 && (
                 <div style={{
                   width: 55,
 
@@ -733,11 +761,12 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
 
                             }}>
 
-                              {(displayScore || 0).toLocaleString()}
+                              {isCollection ? renderPosterCount(Number(myRankData?.poster_count || 0)) : (displayScore || 0).toLocaleString()}
 
                             </div>
 
                             {/* 내 최고 연속 정답 기록 */}
+                            {isCollection && collectionButton(myRankData)}
 
                             <div style={{
 
@@ -751,7 +780,7 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
 
                             }}>
 
-                              최고 {Number(myRankData?.max_streak || 0)}연속
+                              {!isCollection && `최고 ${Number(myRankData?.max_streak || 0)}연속`}
 
                             </div>
 

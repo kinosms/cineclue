@@ -6,28 +6,21 @@ const makeSkin = (key, options = {}) => {
     background: `/skins/${options.backgroundKey || assetKey}/background.webp`,
     bgm: options.bgm || null,
     failStamp: '/skins/default/fail.webp',
-    hints: Array.from(
-      { length: 5 },
-      (_, i) => `/skins/${assetKey}/hint${i + 1}.webp`
+    // 모든 모드에서 힌트박스 이미지 1종 공통 사용
+    hints: Array(5).fill(`/skins/${assetKey}/hint.webp`),
+    answers: Array.from({ length: 4 }, (_, i) =>
+      `/skins/${assetKey}/${assetKey === 'default' ? `answer${i + 1}` : 'answer'}.webp`
     ),
-    answers: Array.from(
-      { length: 4 },
-      (_, i) => `/skins/${assetKey}/answer${i + 1}.webp`
-    ),
-    // 기존 호러파티 공통 선택 이미지 유지
     answerSelected: `/skins/${assetKey}/answer_selected.webp`,
-    // SF액션 전용 개별 선택 이미지
-    answerSelectedList: options.individualAnswerSelected
-      ? Array.from(
-          { length: 4 },
-          (_, i) => `/skins/${assetKey}/answer${i + 1}_selected.webp`
-        )
-      : null,
+    // 기존 소비 코드와의 호환성을 위한 동일 이미지 배열
+    answerSelectedList: assetKey === 'default' ? null :
+      Array(4).fill(`/skins/${assetKey}/answer_selected.webp`),
     buttons: {
-      nextHint: `/skins/${assetKey}/btn_next_hint.webp`,
-      skip: `/skins/${assetKey}/btn_skip.webp`,
-      skipFill: `/skins/${assetKey}/btn_skip_fill.webp`,
-      nextQuiz: `/skins/${assetKey}/btn_next_quiz.webp`,
+      common: `/skins/${assetKey}/btn.webp`,
+      nextHint: `/skins/${assetKey}/${assetKey === 'default' ? 'btn_next_hint' : 'btn'}.webp`,
+      skip: `/skins/${assetKey}/${assetKey === 'default' ? 'btn_skip' : 'btn'}.webp`,
+      skipFill: `/skins/${assetKey}/${assetKey === 'default' ? 'btn_skip_fill' : 'btn_fill'}.webp`,
+      nextQuiz: `/skins/${assetKey}/btn.webp`,
     },
     colors: {
       headerBg: '#64584a',
@@ -237,7 +230,7 @@ export const MODE_SKINS = {
   sf: makeSkin('sf', {
   assetKey: 'SFaction',
   className: 'skin-scifi',
-  individualAnswerSelected: true,
+
   colors: {
     headerBg: 'rgba(5,15,25,.92)',
     headerBorder: '1px solid rgba(0,217,245,.35)',
@@ -275,7 +268,7 @@ export const MODE_SKINS = {
     kr: makeSkin('kr', {
       assetKey: 'korea',
       className: 'skin-korea',
-      individualAnswerSelected: true,
+
       colors: {
         headerBg: 'rgba(33, 19, 47, 0.92)',
 
@@ -327,7 +320,6 @@ export const MODE_SKINS = {
 
       className: 'skin-animation',
 
-      individualAnswerSelected: true,
 
       colors: {
 
@@ -419,7 +411,6 @@ export const MODE_SKINS = {
 
       className: 'skin-asia',
 
-      individualAnswerSelected: true,
 
       colors: {
 
@@ -504,7 +495,6 @@ export const MODE_SKINS = {
 
       className: 'skin-mystery',
 
-      individualAnswerSelected: true,
 
       colors: {
 

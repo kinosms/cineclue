@@ -1,248 +1,61 @@
 'use client'
-import { useEffect, useState } from 'react'
-import {
+import { playSound } from '../library/audioManager'
 
-  playSound,
-
-  preloadSounds
-
-} from '../library/audioManager'
-
-export default function IntroScreen({
-  onEnter,
-  onLogin,
-  enableSocialLogin = false,
-  authUser,
-  authChecked,
-  introAnimationDone,
-  isAuthLoading,
-  isEntering
-}) {
-
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-
-  preloadSounds()
-
-}, [])
-
-
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+export default function IntroScreen({ onEnter, progress = 0, ready = false }) {
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      background: '#0a0a0a',
-      overflow: 'hidden',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      flexDirection: 'column'
-    }}>
+    <div style={{position:'fixed', inset:0, background:'radial-gradient(ellipse at 50% 38%, #201344 0%, #090a20 48%, #05060e 85%)', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', color:'#fff', padding:24, boxSizing:'border-box', textAlign:'center'}}>
+      <img
 
-      {/* 🔥 실루엣 레이어 */}
-      <div style={{
-        position: 'absolute',
-        inset: 0,
-        pointerEvents: 'none'
-      }}>
+  src="/intro_icon.webp"
 
-        {/* 레이어 1 */}
-        <div style={{
-          position: 'absolute',
-          top: '20%',
-          left: '10%',
-          width: 120,
-          opacity: 0.08,
-          filter: 'blur(6px)',
-          animation: introAnimationDone ? 'none' : 'float1 12s linear infinite'
-        }}>
-          <svg viewBox="0 0 80 80" fill="#fff">
-            <circle cx="40" cy="40" r="30" />
-          </svg>
-        </div>
+  alt="Cine Clue"
 
-        {/* 레이어 2 */}
-        <div style={{
-          position: 'absolute',
-          bottom: '15%',
-          right: '15%',
-          width: 140,
-          opacity: 0.06,
-          filter: 'blur(8px)',
-          animation: introAnimationDone ? 'none' : 'float2 16s linear infinite'
-        }}>
-          <svg viewBox="0 0 80 80" fill="#fff">
-            <rect x="10" y="10" width="60" height="60" />
-          </svg>
-        </div>
+  fetchPriority="high"
 
-        {/* 레이어 3 */}
-        <div style={{
-          position: 'absolute',
-          top: '50%',
-          left: '70%',
-          width: 100,
-          opacity: 0.07,
-          filter: 'blur(5px)',
-          animation: introAnimationDone ? 'none' : 'fadeFloat 10s ease-in-out infinite'
-        }}>
-          <svg viewBox="0 0 80 80" fill="#fff">
-            <ellipse cx="40" cy="40" rx="28" ry="20" />
-          </svg>
-        </div>
-      </div>
+  style={{
 
-      {/* 🔥 텍스트 */}
-      <div style={{
-        color: '#fff',
-        textAlign: 'center',
-        zIndex: 10,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexDirection: 'column'
-      }}>
-        <div style={{
-          width: '320px',
-          textAlign: 'center',
-          fontFamily: "'Courier New', monospace",
-          letterSpacing: '0.5px',
-          fontSize: '1rem',
-          color: '#9ef7c0',
-          opacity: 0.9,
-          marginBottom: 70,
-          whiteSpace: 'nowrap'
-        }}>
-          <div
-            className={introAnimationDone ? '' : 'typing'}
-            style={{
-              visibility: 'visible'
-            }}>
+    width: 'min(48vw, 200px)',
 
-            Houston... we have a problem.
+    height: 'auto',
 
-          </div>
-        </div>
-        <div
-          style={{
-            opacity: introAnimationDone ? 1 : 0,
-            animation: introAnimationDone
-              ? 'none'
-              : 'fadeIn 1s ease forwards',
-            animationDelay: introAnimationDone ? '0s' : '5s'
-          }}>
+    aspectRatio: '1 / 1',
 
-          <div style={{
-            fontSize: '2.2rem',
-            fontWeight: 900,
-            letterSpacing: '-1px',
-            marginBottom: 30,
-          }}>
-            Cine <span style={{ color: '#e8808c' }}>CLUE</span>
-          </div>
+    objectFit: 'contain',
 
-          <button
-          disabled={!authChecked || isEntering || isAuthLoading}
-            onClick={() => {
-              playSound('click')
-              onEnter()
-            }}
-            style={{
-              height: 48,
-              padding: '0 28px',
-              borderRadius: 12,
-              background: '#fff',
-              color: '#000',
-              fontWeight: 700,
-              border: 'none',
-              cursor: 'pointer',
-            }}>
-            들어가기
-          </button>
+    borderRadius: '22%',
 
-          {/* SNS 로그인 사용자 환영 메시지 */}
-          <div style={{
-            marginTop: 18,
-            textAlign: 'center',
-            minHeight: 32,
-            minWidth: 220,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}>
+    background: 'transparent'
 
-            {enableSocialLogin &&
+  }}
 
-              authChecked &&
+/>
+      <div style={{fontSize:'clamp(30px, 9vw, 44px)', fontWeight:900, letterSpacing:2, color:'#FFD580', marginTop:22}}>Cine Clue</div>
 
-              !isAuthLoading &&
+<div style={{
+  fontSize: 15,
+  fontWeight: 400,
+  color: '#B8B3CC',
+  letterSpacing: '0.5px',
+  marginTop: 4,
+  lineHeight: 1.5,
+  whiteSpace: 'nowrap'
+}}>
+  얼마나 많은 영화를 기억하고 있나요?
+</div>
 
-              authUser?.is_anonymous === false && (
-                <div style={{
-                  fontSize: '0.9rem',
-                  color: '#8f8f8f',
-                  whiteSpace: 'nowrap'
-                }}>
-                  🎬 {authUser.user_metadata?.name || '회원'}님 반가워요
-                </div>
-              )}
+<div style={{width:'min(76vw, 300px)', height:84, marginTop:26, display:'flex', flexDirection:'column', justifyContent:'center'}}>{ready ? (
+          <button onClick={() => { playSound('click'); onEnter() }} style={{height:48, width:'100%', border:'1px solid #ffe0a0', borderRadius:12, background:'linear-gradient(110deg,#f6cf76,#dba340)', color:'#241532', fontSize:17, fontWeight:800, cursor:'pointer', animation:'introEnter .35s ease both'}}>들어가기</button>
+        ) : (
+          <>
+            <div role="progressbar" aria-label="게임 준비" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} style={{height:10, background:'#302744', borderRadius:10, overflow:'hidden'}}>
+              <div style={{height:'100%', width:`${progress}%`, background:'linear-gradient(90deg,#8055ee,#ffd580)', borderRadius:10, transition:'width .2s ease'}} />
             </div>
-        </div>
+            <div style={{fontSize:14, fontWeight:700, marginTop:10}}>{progress}%</div>
+            <div style={{fontSize:12, color:'#b9aecb', marginTop:6}}>게임 준비 중입니다...</div>
+          </>
+        )}
       </div>
-
-
-      {/* 🔥 애니메이션 */}
-
-      <style jsx>{`
-          @keyframes float1 {
-            0% { transform:translateX(0); }
-            100% { transform:translateX(40px); }
-          }
-
-          @keyframes float2 {
-            0% { transform:translateY(0); }
-            100% { transform:translateY(-40px); }
-          }
-
-          @keyframes fadeFloat {
-            0% { opacity:0.05; }
-            50% { opacity:0.12; }
-            100% { opacity:0.05; }
-          }
-
-          .typing {
-            width: 30ch;
-            white-space: nowrap;
-            overflow: hidden;
-
-            font-family: 'Courier New', monospace;
-            letter-spacing: 0.5px;
-            font-size: 1rem;
-            color: #9ef7c0;
-
-            border-right: 2px solid #9ef7c0;
-
-            animation:
-              typing 4s steps(30) forwards,
-              blink 1s step-end infinite;
-          }
-
-          @keyframes typing {
-            from { width: 0 }
-            to { width: 30ch }
-          }
-
-          @keyframes blink {
-            50% { border-color: transparent }
-          }
-
-          `}
-      </style>
+      <style jsx>{`@keyframes introEnter { from {opacity:0} to {opacity:1} }`}</style>
     </div>
   )
 }

@@ -25,6 +25,7 @@ export default function QuizScreen(props) {
 
   const {
     loading,
+    resumePending = false,
     pool,
     qi,
     MODES,
@@ -46,8 +47,6 @@ export default function QuizScreen(props) {
     fb,
     fbt,
     scrollRef,
-    showReportMenu,
-    setShowReportMenu,
     currentUser,
     showReportToast,
     setShowReportToast,
@@ -83,9 +82,7 @@ export default function QuizScreen(props) {
     FlashLetterHint,
     CharAvatar,
     questionReady, 
-    watchProviders,
-    fetchWatchProviders,
-    setWatchProviders,
+
 
   } = props
 
@@ -126,67 +123,23 @@ useEffect(() => {
     skin.background,
     '/skins/default/fail.webp',
     ...(skin.hints || []),
-    ...(skin.answers || []),
+    ...(isSpecialSkin ? (skin.answers || []) : []),
 
-    ...(isHorrorParty
-      ? [skin.answerSelected]
-      : isSpecialSkin
-        ? (skin.answerSelectedList || [])
-        : []),
-
-    skin.buttons?.nextHint,
-    skin.buttons?.skip,
-    skin.buttons?.skipFill,
-    skin.buttons?.nextQuiz,
+    ...(isSpecialSkin ? [skin.answerSelected, skin.buttons.common, skin.buttons.skipFill] : [skin.buttons.common]),
   ].filter(Boolean)
 
   preloadImages([...new Set(images)])
 
-}, [skin, isHorrorParty, isSpecialSkin])
+}, [skin, isSpecialSkin])
 
-useEffect(() => {
-  const movie = pool?.[qi]
-
-  setWatchProviders?.([])
-
-  if (!answered || fbt !== 'ok' || !movie) return
-  if (!fetchWatchProviders || !setWatchProviders) return
-
-  let cancelled = false
-
-  async function loadAnswerProviders() {
-    const tmdbId = movie.tmdb_id || movie.tmdbId
-    const mediaType =
-      movie.tmdb_media_type ||
-      movie.media_type ||
-      'movie'
-
-    if (!tmdbId) {
-      setWatchProviders([])
-      return
-    }
-    const providers = await fetchWatchProviders(
-      tmdbId,
-      mediaType
-    )
-
-    if (!cancelled) {
-      setWatchProviders(providers)
-    }
-  }
-
-  loadAnswerProviders()
-
-  return () => {
-    cancelled = true
-  }
-}, [answered, fbt, qi])
+const watchProviders = pool?.[qi]?.roundWatchProviders || []
+useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
   // 넘기기 타이머: 마지막 5초 경고 (progress는 경과율)
   const timerDuration = quizMode === 'objective' ? 15 : 30
   const remainingSeconds = Math.ceil(timerDuration * (100 - progress) / 100 - 1e-9)
   const showCountdownFlash = !answered && !loading && questionReady &&
-    !showSpinner && remainingSeconds >= 1 && remainingSeconds <= 5
+    !resumePending && !showSpinner && remainingSeconds >= 1 && remainingSeconds <= 5
 
   // 퀴즈 포인트 감소 효과
   const basePoint = getPts(mode)
@@ -263,64 +216,37 @@ useEffect(() => {
 
   const safeAllMovies = allMovies || []
 
-  const handleReport = async (reportType) => {
-
+  const handleReport = async () => {
   try {
-
-    setShowReportMenu(false)
-
     const payload = {
-
       movie_id: m?.id,
-
       title: m?.title,
-
-      report_type: reportType,
-
-      user_id: currentUser?.userId ? String(currentUser.userId) : 'guest',
-
+      report_type: 'quiz',
+      user_id: currentUser?.userId
+        ? String(currentUser.userId)
+        : 'guest',
       nickname: currentUser?.nickname || 'guest',
-
       created_at: new Date().toISOString()
-
     }
 
-    const { data, error } = await supabase
-
+    const { error } = await supabase
       .from('hint_reports')
-
       .insert(payload)
 
     if (error) {
-
       console.error('report insert error:', error)
-
-      setShowReportToast(true)
-
-      setTimeout(() => {
-
-        setShowReportToast(false)
-
-      }, 1600)
-
       return
-
     }
 
     setShowReportToast(true)
 
     setTimeout(() => {
-
       setShowReportToast(false)
-
     }, 1600)
 
   } catch (err) {
-
     console.error('report exception:', err)
-
   }
-
 }
 
   return (
@@ -350,6 +276,7 @@ useEffect(() => {
 
         position: 'relative',
 
+        pointerEvents: resumePending ? 'none' : 'auto',
         isolation: 'isolate'
 
       }}>
@@ -950,7 +877,7 @@ useEffect(() => {
                 <div style={{
                   borderRadius: 13,
                   border: 'none',
-                  background: `url(${skin.hints[i % skin.hints.length]}) center / 100% 100% no-repeat`,
+                  background: `url(${skin.hints[isSpecialSkin ? 0 : i % skin.hints.length]}) center / 100% 100% no-repeat`,
                   padding: isHorrorParty ? '17px 18px' : '13px 15px',
                   marginBottom: 8,
                   color: skin.colors.hintText,
@@ -1062,7 +989,7 @@ useEffect(() => {
                     : '1px solid #A88B65',
                   borderRadius: isSpecialSkin ? 12 : 30,
                   background: isSpecialSkin
-                    ? `url(${skin.buttons.nextHint}) center / 100% 100% no-repeat`
+                    ? `url(${skin.buttons.common}) center / 100% 100% no-repeat`
                     : 'linear-gradient(180deg, #80664C 0%, #59432F 48%, #38291F 100%)',
                   boxShadow: isSpecialSkin
                     ? 'none'
@@ -1102,10 +1029,8 @@ useEffect(() => {
                       : '1px solid #A88B65',
                     borderRadius: isSpecialSkin ? 12 : 30,
                     padding: 0,
-                    background: isHorrorParty
-                      ? `url(${skin.buttons.nextHint}) center / 100% 100% no-repeat`
-                      : isSpecialSkin
-                        ? `url(${skin.buttons.skip}) center / 100% 100% no-repeat`
+                    background: isSpecialSkin
+                        ? `url(${skin.buttons.common}) center / 100% 100% no-repeat`
                         : 'linear-gradient(180deg, #45413C 0%, #292622 50%, #1C1916 100%)',
                     boxShadow: isSpecialSkin
                       ? 'none'
@@ -1228,14 +1153,8 @@ useEffect(() => {
 
                             : '1.5px solid #C9A16D',
                           fontSize: '0.86rem',
-                          background: isHorrorParty
-                            ? `url(${selectedChoice === c ? skin.answerSelected : skin.answers[i % skin.answers.length]}) center / 100% 100% no-repeat`
-                            : isSpecialSkin
-                              ? `url(${
-                                  selectedChoice === c
-                                    ? skin.answerSelectedList[i]
-                                    : skin.answers[i]
-                                }) center / 100% 100% no-repeat`
+                          background: isSpecialSkin
+                            ? `url(${selectedChoice === c ? skin.answerSelected : skin.answers[0]}) center / 100% 100% no-repeat`
                               : selectedChoice === c
 
                                 ? 'linear-gradient(165deg, #DDB77B 0%, #B38A4E 50%, #88602F 100%)'
@@ -1442,7 +1361,7 @@ useEffect(() => {
                           borderRadius: 11,
 
                           background: isHorrorParty || isSciFi || isKorea || isAnimation || isAsia
-                            ? `url(${skin.buttons.nextHint}) center / 100% 100% no-repeat`
+                            ? `url(${skin.buttons.common}) center / 100% 100% no-repeat`
                             : isMystery
                               ? '#66503A'
                               : '#e8808c',
@@ -1615,12 +1534,12 @@ useEffect(() => {
                         right: 0,
                         top: '50%',
                         transform: 'translateY(-50%)',
-                        zIndex: showReportMenu ? 9999 : 10
+                        zIndex: 10
                       }}>
                         <button
-                          onClick={() =>
-                            setShowReportMenu(v => !v)
-                          }
+                          onClick={handleReport}
+
+                          disabled={showReportToast}
                           style={{
                             border: 'none',
                             background: 'transparent',
@@ -1646,53 +1565,7 @@ useEffect(() => {
                           신고
                         </button>
 
-                        {/* 신고 메뉴 */}
-                        {showReportMenu && (
-                          <div style={{
-                            position: 'absolute',
-                            top: '100%',
-                            right: 0,
-                            marginTop: 0.2,
-                            background: '#fff',
-                            border: '1px solid #ece8e2',
-                            borderRadius: 12,
-                            overflow: 'hidden',
-                            boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
-                            zIndex: 10000,
-                            minWidth: 95
-                          }}>
-                            {/* 제목 오류 */}
-                            <button
-                              onClick={() => handleReport('title')}
-                              style={{
-                                width: '100%',
-                                border: 'none',
-                                background: '#fff',
-                                padding: '11px 14px',
-                                fontSize: '0.78rem',
-                                textAlign: 'center',
-                                cursor: 'pointer',
-                                borderBottom: '1px solid #f1efeb'
-                              }}>
-                              제목 오류
-                            </button>
-
-                            {/* 힌트 오류 */}
-                            <button
-                              onClick={() => handleReport('hint')}
-                              style={{
-                                width: '100%',
-                                border: 'none',
-                                background: '#fff',
-                                padding: '11px 14px',
-                                fontSize: '0.78rem',
-                                textAlign: 'center',
-                                cursor: 'pointer'
-                              }}>
-                              힌트 오류
-                            </button>
-                          </div>
-                        )}
+                        
                       </div>
                     </div>
 
@@ -1844,7 +1717,7 @@ useEffect(() => {
 
                           {m.poster_path ? (
                             <img
-                              src={`https://image.tmdb.org/t/p/w300${m.poster_path}`}
+                              src={`https://image.tmdb.org/t/p/w185${m.poster_path}`}
                               alt=""
                               style={{
                                 width: '100%',
@@ -2088,7 +1961,7 @@ useEffect(() => {
                       height: 60,
                       borderRadius: 14,
                       border: isHorrorParty ? 'none' : 'none',
-                      background: `url(${skin.buttons.nextQuiz}) center / 100% 100% no-repeat`,
+                      background: `url(${skin.buttons.common}) center / 100% 100% no-repeat`,
                       color: isMystery
                         ? skin.colors.nextQuizText
                         : isHorrorParty
@@ -2148,7 +2021,7 @@ useEffect(() => {
                       height: 54,
                       borderRadius: 14,
                       border: isHorrorParty ? 'none' : 'none',
-                      background: `url(${skin.buttons.nextQuiz}) center / 100% 100% no-repeat`,
+                      background: `url(${skin.buttons.common}) center / 100% 100% no-repeat`,
                       color: isMystery
                         ? skin.colors.nextQuizText
                         : isHorrorParty
@@ -2179,24 +2052,53 @@ useEffect(() => {
       </div>
 
       {/* 신고 toast */}
+
       {showReportToast && (
+
         <div style={{
+
           position: 'fixed',
+
           left: '50%',
+
           bottom: 90,
+
           transform: 'translateX(-50%)',
+
           background: 'rgba(30,30,30,0.92)',
+
           color: '#fff',
-          padding: '12px 18px',
-          borderRadius: 999,
-          fontSize: '0.78rem',
+
+          padding: '12px 24px',
+
+          borderRadius: 18,
+
+          fontSize: '0.85rem',
+
           fontWeight: 700,
+
+          textAlign: 'center',
+
+          lineHeight: 1.5,
+
+          whiteSpace: 'nowrap',
+
+          pointerEvents: 'none',
+
           zIndex: 9999,
+
           boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+
           backdropFilter: 'blur(8px)'
+
         }}>
-          신고가 접수되었어요
+
+          퀴즈오류 신고가<br />
+
+          접수되었습니다.
+
         </div>
+
       )}
 
       <style jsx>{`

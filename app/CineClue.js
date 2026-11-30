@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import FlashLetterHint from './FlashLetterHint'
 import IntroScreen from '../components/IntroScreen'
+import { MODE_SKINS } from '../components/ModeSkins'
 import CharacterScreen from '../components/CharacterScreen'
 import ModeScreen from '../components/ModeScreen'
 import LoginModal from '../components/LoginModal'
@@ -25,7 +26,8 @@ import {
   setBgmSpeed, 
   setBgmEnabled,
   setSfxEnabled, 
-  resetSfxPool
+  pauseAudioForBackground,
+  getIntroAudioTasks
 } from '../library/audioManager'
 
 import {
@@ -869,7 +871,7 @@ function NetworkErrorScreen({ onRetry, retryCount })  {
     <div className="network-error-screen">
       <div className="network-error-image-wrap">
         <img
-          src="/network_error.png"
+          src="/network_error.webp"
           alt="네트워크 오류"
           className="network-error-image"
         />
@@ -1031,6 +1033,9 @@ const [hasNetworkError, setHasNetworkError] = useState(false)
   const isEnteringRef = useRef(false)
   const [isEntering, setIsEntering] = useState(false)
   const modePreloadRef = useRef(null)
+  const [introProgress, setIntroProgress] = useState(0)
+  const [introReady, setIntroReady] = useState(false)
+  const introRunRef = useRef(false)
   const entryErrorRef = useRef(false)
 
 
@@ -1234,7 +1239,7 @@ async function completeAccountMerge(user) {
       // 통합된 계정으로 다시 게임 진입
       setScreen('intro')
       setIntroAnimationDone(true)
-      console.log('[Account Merge] 완료', data)
+      if (process.env.NODE_ENV === 'development') console.log('[Account Merge] 완료', data)
     return data
   })()
 
@@ -1483,6 +1488,10 @@ async function completeAccountMerge(user) {
   const isPausedRef = useRef(false)
   const forceCharOnResumeRef = useRef(false)
   const backgroundStartedAtRef = useRef(null)
+  const lifecycleRef = useRef(null)
+  const nativeInactiveRef = useRef(false)
+  const [resumePending, setResumePending] = useState(false)
+  const [resumeNotice, setResumeNotice] = useState(false)
   const BACKGROUND_LIMIT_MS = 60000
 
   function saveCurrentSession({
@@ -1676,6 +1685,27 @@ function restoreAppSnapshot(options = {}) {
 
   const [bgmOn, setBgmOn] = useState(true)
   const [sfxOn, setSfxOn] = useState(true)
+  const [collectionNotice, setCollectionNotice] = useState(false)
+
+  useEffect(() => {
+    let bgm = true, sfx = true
+    try {
+      bgm = localStorage.getItem('cineclue_bgm') !== 'off'
+      sfx = localStorage.getItem('cineclue_sfx') !== 'off'
+    } catch (e) { console.error('settings restore', e) }
+    setBgmEnabled(bgm)
+    setSfxEnabled(sfx)
+    setBgmOn(bgm)
+    setSfxOn(sfx)
+  }, [])
+
+  function handleCollectionFailure() {
+    setSharedCollection(null)
+    setRankingOrigin(null)
+    setCollectionTargetUserId(null)
+    setScreen('grade')
+    setCollectionNotice(true)
+  }
 
   const [introAnimationDone, setIntroAnimationDone] = useState(false)
 
@@ -1874,16 +1904,51 @@ function confirmLevelTitle() {
   const [tempChar, setTempChar] = useState(null)
   const [nickname, setNickname] = useState('')
   const [collectionTargetUserId, setCollectionTargetUserId] = useState(null)
+  const [sharedCollection, setSharedCollection] = useState(null)
+  const [collectionSharing, setCollectionSharing] = useState(null)
+  const [sharingBusy, setSharingBusy] = useState(false)
+  useEffect(() => {
+    let active = true
+    setCollectionSharing(null)
+    if (authUser?.id) supabase.rpc('cineclue_get_sharing').then(({data,error}) => {
+      if (active && !error) setCollectionSharing(data === true)
+    })
+    return () => { active = false }
+  }, [authUser?.id])
+  async function changeCollectionSharing(value) {
+    if (!authUser || sharingBusy) return
+    setSharingBusy(true)
+    try {
+      const {error} = await supabase.rpc('cineclue_set_sharing', {enabled:value})
+      if (error) throw error
+      setCollectionSharing(value)
+    } catch (e) { showAppToast('공유 설정 저장 실패') }
+    finally { setSharingBusy(false) }
+  }
   const [ranking, setRanking] = useState([])
   const [rankingOrigin, setRankingOrigin] = useState(null)
   const [rankingLoading, setRankingLoading] = useState(false)
+  const [rankingError, setRankingError] = useState(false)
+  const [fullRanking, setFullRanking] = useState([])
   async function openRanking(origin) {
     setRankingOrigin(origin)
     setRankingLoading(true)
-    try { setRanking(await loadRanking({ supabase })) }
-    finally { setRankingLoading(false) }
+    setRankingError(false)
+    try {
+      const rows = []
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await safeQuery(supabase.rpc('cineclue_shared_ranking').range(offset, offset + 499), 'full ranking')
+        if (error) throw error
+        rows.push(...data)
+        if (data.length < 500) break
+      }
+      setFullRanking(rows)
+    } catch (error) {
+      console.error('full ranking error', error)
+      setRankingError(true)
+    } finally { setRankingLoading(false) }
   }
-  useEffect(() => { setRankingOrigin(null) }, [screen])
+  useEffect(() => { setRankingOrigin(null); setSharedCollection(null) }, [screen])
 
 
     async function loadRanking({ supabase } = {}) {
@@ -1927,7 +1992,6 @@ function confirmLevelTitle() {
 
   const modeRef = useRef(mode)
   const screenRef = useRef(screen)
-  const resumeAudioHandlerRef = useRef(null)
     useEffect(() => {
       modeRef.current = mode
     }, [mode])
@@ -1974,7 +2038,6 @@ function confirmLevelTitle() {
   const reviveLockRef = useRef(false) 
   const [pendingLifeDelta, setPendingLifeDelta] = useState(null)
   const [showSynopsis, setShowSynopsis] = useState(false)
-  const [showReportMenu, setShowReportMenu] = useState(false)
   const [showRecommendModal, setShowRecommendModal] = useState(false)
   const [recommendMovie, setRecommendMovie] = useState(null)
   const [timerStartedAt, setTimerStartedAt] = useState(null)
@@ -1995,6 +2058,7 @@ function confirmLevelTitle() {
 
 
   useEffect(() => {
+    if (isPausedRef.current || isAdShowingRef.current) return
     if (screen === 'intro') {
       stopBgm()
       return
@@ -2201,7 +2265,7 @@ function confirmLevelTitle() {
     }
   }
 
-  async function enterCharacterScreen() {
+  async function prepareIntroProfile() {
 
   if (
     !authChecked ||
@@ -2274,10 +2338,12 @@ let activeUser = loadedUsers[0]
 // 실제 신규 사용자만 프로필 생성
 if (!activeUser) {
 
+  const initialChar = CHARS[Math.floor(Math.random() * CHARS.length)]
+
   const defaultProfile = {
     auth_user_id: user.id,
-    char_id: 'yoda',
-    nickname: '포스의 스승',
+    char_id: initialChar.id,
+    nickname: initialChar.name,
     score: 0,
     lives: 20
   }
@@ -2289,8 +2355,8 @@ if (!activeUser) {
   if (profileError) throw profileError
 
   activeUser = {
-    charId: 'yoda',
-    nickname: '포스의 스승',
+    charId: initialChar.id,
+    nickname: initialChar.name,
     score: 0,
     lives: 20,
     userId: user.id,
@@ -2330,28 +2396,11 @@ if (!activeUser) {
       setPosterCount(count || 0)
     }
 
-    // 6. 모드화면 이미지 준비 완료 대기
-    const imagesReady = await withTimeout(
-      modePreloadRef.current || preloadModeImages(),
-      'mode image preload',
-      10000
-    )
-
-    if (!imagesReady) {
-      throw new Error('Mode image preload failed')
-    }
-
-    // 7. 게임 모드 선택 화면 진입
-    entryErrorRef.current = false
-    setScreen('grade')
+    return true
 
   } catch (e) {
-
-    console.error('enterCharacterScreen failed', e)
-    entryErrorRef.current = true
-    setHasNetworkError(true)
-
-    alert('접속에 실패했습니다. 다시 시도해 주세요.')
+    console.error('prepareIntroProfile failed', e)
+    throw e
 
   } finally {
 
@@ -2625,7 +2674,7 @@ useEffect(() => {
           setAuthUser(user)
           // 들어가기 과정에서 발생한 인증 이벤트는
           // enterCharacterScreen에서 직접 처리
-          if (isEnteringRef.current) return
+          if (isEnteringRef.current || screenRef.current === 'intro') return
 
           if (user) {
             const oauthStart = ENABLE_SOCIAL_LOGIN
@@ -2784,7 +2833,7 @@ useEffect(() => {
       ) {
         setSelChar(parsed.selChar)
       }
-      if (parsed.screen && parsed.screen !== 'intro') {
+      if (screenRef.current !== 'intro' && parsed.screen && parsed.screen !== 'intro') {
 
   setScreen(parsed.screen)
 
@@ -2888,38 +2937,66 @@ useEffect(() => {
 
 
 
-  function preloadModeImages() {
-  const images = [
-    '/icons/collection.webp',
-    '/icons/trophy.webp',
-    '/icons/ranking.webp',
-    '/icons/settings.webp',
-    ...MODE_IMAGES
-  ]
-
-  modePreloadRef.current = Promise.all(
-    images.map(async src => {
-      try {
-        const img = new Image()
-        img.src = src
-        await img.decode()
-        return true
-      } catch (e) {
-        console.warn('Mode image preload failed:', src, e)
-        return false
+  async function prepareIntro() {
+    if (introRunRef.current) return
+    introRunRef.current = true
+    setIntroReady(false)
+    setIntroProgress(0)
+    const home = ['/icons/collection.webp', '/icons/trophy.webp',
+      '/icons/ranking.webp', '/icons/settings.webp', ...MODE_IMAGES]
+    const skinImages = Object.values(MODE_SKINS).flatMap(s => [
+      s.background, s.failStamp, ...(s.hints || []),
+      ...(['horror', 'sf', 'kr', 'anime', 'hk', 'thriller'].includes(s.key)
+        ? [...(s.answers || []), s.answerSelected, s.buttons.common, s.buttons.skipFill]
+        : [s.buttons.common])
+    ]).filter(Boolean)
+    const required = new Set(home)
+    const images = [...new Set([...home, '/network_error.webp', '/no_poster.webp', ...skinImages])]
+    const tasks = images.map(src => ({ required: required.has(src), run: async () => {
+      const img = new Image()
+      img.src = src
+      await withTimeout(img.decode(), src, 12000)
+    }}))
+    tasks.push(...getIntroAudioTasks().map(run => ({ required: false, run })))
+    const total = tasks.length + 1
+    let done = 0
+    let failed = false
+    const tick = () => setIntroProgress(Math.round(++done * 100 / total))
+    const profile = prepareIntroProfile().then(ok => { if (!ok) failed = true })
+      .catch(e => { failed = true; console.warn(e) }).finally(tick)
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < tasks.length) {
+        const task = tasks[cursor++]
+        try { await task.run() }
+        catch (e) { if (task.required) failed = true; console.warn('Intro asset:', e) }
+        finally { tick() }
       }
-    })
-  ).then(results => results.every(Boolean))
+    }
+    try {
+      await Promise.all([profile, ...Array.from({length: 6}, worker)])
+      if (failed) throw new Error('Required intro resources failed')
+      entryErrorRef.current = false
+      setIntroReady(true)
+    } catch (e) {
+      entryErrorRef.current = true
+      setHasNetworkError(true)
+    } finally {
+      introRunRef.current = false
+    }
+  }
 
-  return modePreloadRef.current
-}
+  useEffect(() => {
+    if (screen === 'intro' && authChecked && !isRestoring && !hasNetworkError && !introReady) {
+      prepareIntro()
+    }
+    if (screen !== 'intro') setIntroReady(false)
+  }, [screen, authChecked, isRestoring, hasNetworkError, introReady])
 
-useEffect(() => {
-  preloadModeImages()
-
-  const networkErrorImg = new Image()
-  networkErrorImg.src = '/network_error.png'
-}, [])
+  function enterCharacterScreen() {
+    if (!introReady || isEnteringRef.current) return
+    setScreen('grade')
+  }
 
 
 
@@ -3091,189 +3168,33 @@ useEffect(() => {
     return true
   }
 
-  useEffect(() => {
-    const pauseForBackground = () => {
-      if (backgroundStartedAtRef.current === null) {
-        backgroundStartedAtRef.current = Date.now()
-      }
+  // Keep listeners stable; callbacks always see the latest committed game state.
+  lifecycleRef.current = {
+    pause() {
+      if (isAdShowingRef.current || backgroundStartedAtRef.current !== null) return
+      backgroundStartedAtRef.current = Date.now()
       isPausedRef.current = true
-      stopBgm()
-      stopSound('castingClock')
+      pauseAudioForBackground()
       clearInterval(timerRef.current)
       timerRef.current = null
-      const isGameScreen =
-        screen === 'quiz' || screen === 'castingQuiz'
-      if (isGameScreen) {
-        forceCharOnResumeRef.current = true
+      if (screen !== 'quiz' && screen !== 'castingQuiz' && !deathMessage && (!ENABLE_SOCIAL_LOGIN || localStorage.getItem('cineclue_oauth_start') !== 'true')) {
+        try { saveAppSnapshot() } catch (e) { console.warn('snapshot failed', e) }
+      }
+      setResumeNotice(false)
+      if (screen === 'quiz' || screen === 'castingQuiz') setResumePending(true)
+    },
+    resume() {
+      if (document.hidden || nativeInactiveRef.current || backgroundStartedAtRef.current === null) return
+      const elapsed = Date.now() - backgroundStartedAtRef.current
+      backgroundStartedAtRef.current = null
+      forceCharOnResumeRef.current = false
+      isPausedRef.current = false
+      if (isAdShowingRef.current || deathMessage || reviveLockRef.current ||
+          (ENABLE_SOCIAL_LOGIN && localStorage.getItem('cineclue_oauth_start') === 'true')) {
+        setResumePending(false)
         return
       }
-
-      // OAuth 로그인 이동 중에는 현재 화면 저장 금지
-      if (
-        (!ENABLE_SOCIAL_LOGIN ||
-        localStorage.getItem('cineclue_oauth_start') !== 'true') && 
-        !deathMessage
-      ) {
-        saveAppSnapshot()
-      }
-    }
-    
-
-    const handleVisibilityChange = async () => {
-      console.log(document.hidden)
-      if (document.hidden) {
-        pauseForBackground()
-        return
-      }
-
-      const backgroundElapsed = backgroundStartedAtRef.current === null
-          ? 0
-          : Date.now() - backgroundStartedAtRef.current
-        backgroundStartedAtRef.current = null
-        console.log(
-          '[게임 복귀] 이탈 시간:',
-          Math.round(backgroundElapsed / 1000) + '초'
-      )
-
-      if (deathMessage || reviveLockRef.current) {
-        forceCharOnResumeRef.current = false
-        setIsRestoring(false)
-        return
-      }
-
-      // OAuth 로그인 복귀 중에는 기존 앱 복원 로직 금지
-      if (
-        ENABLE_SOCIAL_LOGIN &&
-        localStorage.getItem('cineclue_oauth_start') === 'true') {
-        isPausedRef.current = false
-        return
-      }
-
-      const registerResumeAudioOnce = () => {
-        if (resumeAudioHandlerRef.current) {
-          window.removeEventListener('pointerdown', resumeAudioHandlerRef.current)
-          window.removeEventListener('touchstart', resumeAudioHandlerRef.current)
-          window.removeEventListener('click', resumeAudioHandlerRef.current)
-        }
-
-        const resumeAudioOnce = () => {
-          resetSfxPool()
-          playSound('click', 0.01)
-          resumeBgmByScreen()
-          window.removeEventListener('pointerdown', resumeAudioOnce)
-          window.removeEventListener('touchstart', resumeAudioOnce)
-          window.removeEventListener('click', resumeAudioOnce)
-          resumeAudioHandlerRef.current = null
-          }
-        resumeAudioHandlerRef.current = resumeAudioOnce
-        window.addEventListener('pointerdown', resumeAudioOnce, { once: true })
-        window.addEventListener('touchstart', resumeAudioOnce, { once: true })
-        window.addEventListener('click', resumeAudioOnce, { once: true })
-      }
-
-      // 60초 미만 이탈 시 기존 퀴즈 유지
-
-      if (backgroundElapsed < BACKGROUND_LIMIT_MS) {
-
-        forceCharOnResumeRef.current = false
-
-        isPausedRef.current = false
-
-        setIsRestoring(false)
-
-        // 복귀 시 이미 제한시간이 초과된 경우
-
-        if (
-
-          screen === 'quiz' &&
-
-          questionReady &&
-
-          !answered &&
-
-          timerStartedAt &&
-
-          Date.now() - timerStartedAt >= duration * 1000
-
-        ) {
-
-          clearInterval(timerRef.current)
-
-          timerRef.current = null
-
-          registerResumeAudioOnce()
-
-          console.log('[게임 복귀] 기존 화면 유지:', screen)
-
-          await doSkip()
-
-          return
-
-        }
-
-        // 복귀 시 타이머 위치 즉시 반영
-
-        if (
-
-          screen === 'quiz' &&
-
-          questionReady &&
-
-          !answered &&
-
-          timerStartedAt
-
-        ) {
-
-          const elapsed = (Date.now() - timerStartedAt) / 1000
-
-          const percent = Math.min((elapsed / duration) * 100, 100)
-
-          setSkipTimerAnimation(true)
-
-          setProgress(percent)
-
-          // 화면 반영 후 기존 애니메이션 복구
-
-          requestAnimationFrame(() => {
-
-            requestAnimationFrame(() => {
-
-              setSkipTimerAnimation(false)
-
-            })
-
-          })
-
-        }
-
-        setResumeTick(v => v + 1)
-
-        registerResumeAudioOnce()
-
-        console.log('[게임 복귀] 기존 퀴즈 유지')
-
-        return
-
-      }
-
-        // 60초 이상 이탈 시 게임모드 선택 화면 이동
-        if (
-          backgroundElapsed >= BACKGROUND_LIMIT_MS &&
-          currentUser &&
-          screen !== 'intro'
-        ) {
-
-            forceCharOnResumeRef.current = false
-
-            stopSound('castingClock')
-
-            setIsRestoring(true)
-            isPausedRef.current = true
-            clearInterval(timerRef.current)
-            timerRef.current = null
-
-
+      if (elapsed >= BACKGROUND_LIMIT_MS && currentUser && screen !== 'intro') {
             setTrailerKey(null)
             setShowMovieCard(false)
             setMovieCard(null)
@@ -3305,62 +3226,54 @@ useEffect(() => {
             setShowProfile(false)
             setShowLogin(false)
             setScreen('grade')
-            isPausedRef.current = false
-            setIsRestoring(false)
-            registerResumeAudioOnce()
-            console.log('[게임 복귀] 장기 이탈 - 게임모드 선택 이동')
-            return
-          }
-
-        setIsRestoring(true)
-
-        // 인트로 및 인증 전 화면 유지
-
-        forceCharOnResumeRef.current = false
-
-        isPausedRef.current = false
-
         setIsRestoring(false)
-
-        registerResumeAudioOnce()
+        setResumePending(false)
+        setResumeTick(v => v + 1)
+        return
+      }
+      if (screen === 'quiz' && questionReady && !answered && timerStartedAt) {
+        const percent = Math.min(100, (Date.now() - timerStartedAt) / (duration * 1000) * 100)
+        setSkipTimerAnimation(true)
+        setProgress(percent)
+        setButtonActive(percent >= 100)
+      }
+      setResumeTick(v => v + 1)
+      if (screen !== 'quiz' && screen !== 'castingQuiz') setResumePending(false)
     }
+  }
 
+  useEffect(() => {
+    const pause = () => lifecycleRef.current?.pause()
+    const resume = () => lifecycleRef.current?.resume()
+    const visibility = () => document.hidden ? pause() : resume()
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', pause)
+    window.addEventListener('pageshow', resume)
+    window.addEventListener('focus', resume)
+    let disposed = false
+    let listener
+    if (Capacitor.isNativePlatform()) {
+      App.addListener('appStateChange', ({ isActive }) => {
+        nativeInactiveRef.current = !isActive
+        if (isActive) resume(); else pause()
+      }).then(handle => { if (disposed) handle.remove(); else listener = handle }).catch(console.error)
+    }
+    return () => {
+      disposed = true
+      listener?.remove()
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', pause)
+      window.removeEventListener('pageshow', resume)
+      window.removeEventListener('focus', resume)
+    }
+  }, [])
 
-document.addEventListener('visibilitychange', handleVisibilityChange)
-window.addEventListener('pagehide', pauseForBackground)
+  useEffect(() => {
+    if (!resumePending || isPausedRef.current) return
+    const timer = setTimeout(() => setResumeNotice(true), 200)
+    return () => clearTimeout(timer)
+  }, [resumePending, resumeTick])
 
-
-return () => {
-  document.removeEventListener('visibilitychange', handleVisibilityChange)
-  window.removeEventListener('pagehide', pauseForBackground)
-
-}
-}, [
-  screen,
-  selChar,
-  users,
-  selGrade,
-  pool,
-  qi,
-  sh,
-  score,
-  answered,
-  fb,
-  fbt,
-  input,
-  mode,
-  comboStreak,
-  crazyStreak,
-  roundStartScore,
-  results,
-  quizMode,
-  choices,
-  progress,
-  buttonActive,
-  timerStartedAt,
-  questionReady, 
-  deathMessage
-])
 
 
 
@@ -3370,7 +3283,7 @@ return () => {
   if (!questionReady) return
   if (answered) return
   if (isPausedRef.current) return
-  if (isRestoring) return
+  if (isRestoring || resumePending) return
   clearInterval(timerRef.current)
   timerRef.current = null
   const start = timerStartedAt || Date.now()
@@ -3406,6 +3319,7 @@ return () => {
     answered,
     questionReady,
     resumeTick,
+    resumePending,
     timerStartedAt,
     isRestoring, 
     deathMessage
@@ -3427,7 +3341,7 @@ return () => {
             user_id: authUser.id,
             movie_id: movie.id,
             movie_title: movie.title,
-            movie_data: movie,
+            movie_data: Object.fromEntries(Object.entries(movie).filter(([key]) => key !== 'roundWatchProviders')),
             viewed_at: new Date().toISOString()
           },
           {
@@ -3496,13 +3410,14 @@ return () => {
   }
 
 
-  async function fetchWatchProviders(tmdbId, mediaType = 'movie') {
+  async function fetchWatchProviders(tmdbId, mediaType = 'movie', signal) {
     const TMDB_KEY = process.env.NEXT_PUBLIC_TMDB_KEY
     if (!tmdbId) return []
     const type = mediaType === 'tv' ? 'tv' : 'movie'
     try {
       const res = await fetch(
-        `https://api.themoviedb.org/3/${type}/${tmdbId}/watch/providers?api_key=${TMDB_KEY}`
+        `https://api.themoviedb.org/3/${type}/${tmdbId}/watch/providers?api_key=${TMDB_KEY}`,
+        { signal, cache: 'no-store' }
       )
       if (!res.ok) {
         return []
@@ -3528,6 +3443,20 @@ return () => {
     }
   }
 
+  async function preloadRoundProviders(tmdbId, mediaType) {
+    if (!tmdbId) return []
+    const controller = new AbortController()
+    let timer
+    try {
+      return await Promise.race([
+        fetchWatchProviders(tmdbId, mediaType, controller.signal),
+        new Promise(resolve => {
+          timer = setTimeout(() => { controller.abort(); resolve([]) }, 2000)
+        })
+      ])
+    } finally { clearTimeout(timer) }
+  }
+
   async function loadMovieDetail(movie) {
     setShowRecommendModal(false)
 
@@ -3546,7 +3475,7 @@ return () => {
 
     // DB 상세 메타데이터가 동기화된 경우 API 호출 생략
     if (movie.tmdb_id && movie.tmdb_detail_synced_at) {
-      console.log('[TMDB] DB 사용:', movie.title)
+      if (process.env.NODE_ENV === 'development') console.log('[TMDB] DB 사용:', movie.title)
       return {
         id: movie.tmdb_id,
         media_type: movie.tmdb_media_type || 'movie',
@@ -3561,7 +3490,7 @@ return () => {
         youtubeKey: movie.youtube_key || null
       }
     }
-    console.log('[TMDB] API 호출:', movie.title)
+    if (process.env.NODE_ENV === 'development') console.log('[TMDB] API 호출:', movie.title)
     const TMDB_KEY =
       process.env.NEXT_PUBLIC_TMDB_KEY
     try {
@@ -3927,14 +3856,14 @@ async function showRewardedLifeAd() {
         RewardAdPluginEvents.Rewarded,
         () => {
           rewarded = true
-          console.log('[REVIVE AD] Rewarded')
+          if (process.env.NODE_ENV === 'development') console.log('[REVIVE AD] Rewarded')
         }
       )
 
       closeListener = await AdMob.addListener(
         RewardAdPluginEvents.Dismissed,
         () => {
-          console.log('[REVIVE AD] Dismissed', rewarded)
+          if (process.env.NODE_ENV === 'development') console.log('[REVIVE AD] Dismissed', rewarded)
           finish()
         }
       )
@@ -3954,44 +3883,21 @@ async function showRewardedLifeAd() {
   })
 }
 
-async function handleShowAnswers(movie) {
-
-  if (!movie?.id) return
-  if (showAnswers.includes(movie.id)) return
-  if (isAdShowingRef.current) return
-
+async function handleShowAnswers() {
+  const hiddenMovies = results.filter(r => r.correct !== true && r.id != null && !showAnswers.includes(r.id))
+  if (!hiddenMovies.length || isAdShowingRef.current) return
   try {
-
     if (!isAndroidApp) {
-
       showAppToast('웹 이용은 준비 중입니다')
-
       return
-
     }
-
     const success = await showRewardedAd()
-
     if (!success) return
-
-    // 선택한 영화만 공개
-
-    setShowAnswers(prev =>
-
-      [...new Set([...prev, movie.id])]
-
-    )
-
-    // 컬렉션 저장
-
-    await saveCollection(movie)
-
+    setShowAnswers(prev => [...new Set([...prev, ...hiddenMovies.map(r => r.id)])])
+    await Promise.all([...new Map(hiddenMovies.map(r => [r.id, r])).values()].map(saveCollection))
   } catch (e) {
-
     showAppToast('광고를 불러오지 못했습니다')
-
   }
-
 }
 
 
@@ -4072,6 +3978,20 @@ async function handleShowAnswers(movie) {
   }, [screen, supabase, users, selChar, selGrade, nickname, roundStartScore, results])
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  useEffect(() => {
+    if (!resumePending || isPausedRef.current) return
+    if (screen === 'quiz') {
+      if (loading || !questionReady || !pool?.[qi] || isSubmitting || skipLockRef.current || showSpinner) return
+      if (!answered && timerStartedAt && Date.now() - timerStartedAt >= duration * 1000) {
+        void doSkip()
+        return
+      }
+    }
+    setResumePending(false)
+    setResumeNotice(false)
+    setSkipTimerAnimation(false)
+  }, [resumePending, resumeTick, screen, loading, questionReady, pool, qi, answered, isSubmitting, showSpinner, timerStartedAt, duration])
+
   const [isLevelCompleted, setIsLevelCompleted] = useState(false)
   const char = CHARS.find(c => c.id === selChar)
 
@@ -4545,7 +4465,7 @@ const goNextCastingQuiz = () => {
         throw quizError
       }
 
-      console.log(
+      if (process.env.NODE_ENV === 'development') console.log(
         '[퀴즈 로딩] RPC 조회:',
         Math.round(performance.now() - loadStartedAt) + 'ms',
         '출제 영화:', quizMovies?.length
@@ -4577,14 +4497,18 @@ const goNextCastingQuiz = () => {
         sel.map(async movie => {
           const tmdbStartedAt = performance.now()
           const tmdb = await loadTMDB(movie)
-          console.log(
+          if (process.env.NODE_ENV === 'development') console.log(
             '[퀴즈 로딩] TMDB:',
             movie.title,
             Math.round(performance.now() - tmdbStartedAt) + 'ms'
           )
+          const providersPromise = preloadRoundProviders(
+            movie.tmdb_id || tmdb?.id,
+            tmdb?.media_type || movie.tmdb_media_type || 'movie'
+          )
           const posterUrl = movie.poster_path
 
-            ? `https://image.tmdb.org/t/p/w300${movie.poster_path}`
+            ? `https://image.tmdb.org/t/p/w185${movie.poster_path}`
 
             : null
 
@@ -4608,7 +4532,7 @@ const goNextCastingQuiz = () => {
 
               const timeout = setTimeout(() => {
 
-                console.warn('[포스터 로딩] 시간 초과:', movie.title)
+                if (process.env.NODE_ENV === 'development') console.warn('[포스터 로딩] 시간 초과:', movie.title)
 
                 finish()
 
@@ -4628,6 +4552,7 @@ const goNextCastingQuiz = () => {
             ...movie,
 
             tmdbLoaded: true,
+            roundWatchProviders: await providersPromise,
 
             poster_path:
 
@@ -4704,7 +4629,7 @@ const goNextCastingQuiz = () => {
       return
     }
 
-      console.log(
+      if (process.env.NODE_ENV === 'development') console.log(
 
         '[퀴즈 로딩] 전체 소요시간:',
 
@@ -4779,7 +4704,7 @@ const goNextCastingQuiz = () => {
 
       const posterUrl = baseMovie.poster_path
 
-        ? `https://image.tmdb.org/t/p/w300${baseMovie.poster_path}`
+        ? `https://image.tmdb.org/t/p/w185${baseMovie.poster_path}`
 
         : null
 
@@ -4795,6 +4720,7 @@ const goNextCastingQuiz = () => {
       return {
         ...baseMovie,
         choices: movie.choices || [],
+        roundWatchProviders: movie.roundWatchProviders || [],
         hintsArr: baseMovie.hints
           ? baseMovie.hints
             .sort((a, b) => a.hint_level - b.hint_level)
@@ -4884,7 +4810,7 @@ const goNextCastingQuiz = () => {
 
   // ── 정답 버튼 로직 ──
   async function submit(answerValue) {
-    if (answered || isSubmitting) return
+    if (resumePending || isPausedRef.current || answered || isSubmitting) return
     if (!currentUser?.userId) return
     if (quizMode === 'subjective' && !input.trim()) return
 
@@ -5296,6 +5222,7 @@ if (willDie) {
 
 
   function nextH() {
+    if (resumePending || isPausedRef.current) return
     if (sh < 5) {
       setSh(v => v + 1)
       setFb('')
@@ -5397,7 +5324,7 @@ useEffect(() => {
 
 
   async function nextQ() {
-    if (isSubmitting || skipLockRef.current) return
+    if (resumePending || isPausedRef.current || isSubmitting || skipLockRef.current) return
     inputRef.current?.blur()
 
     isPausedRef.current = false
@@ -5410,7 +5337,6 @@ useEffect(() => {
     setButtonActive(false)
     setShowAnswers([])
     setShowSynopsis(false)
-    setShowReportMenu(false)
 
     if (currentUser?.isDead) {
       return
@@ -5828,9 +5754,7 @@ useEffect(() => {
 
             if (entryErrorRef.current) {
 
-              preloadModeImages()
-
-              enterCharacterScreen()
+              prepareIntro()
 
               return
 
@@ -5850,10 +5774,10 @@ useEffect(() => {
 
     {!hasNetworkError && (
       <>
-      {isLoadingCharacters && (
+      {isLoadingCharacters && screen !== 'intro' && (
         <CharacterSpinner />
       )}      
-      {isRestoring && (
+      {isRestoring && screen !== 'intro' && (
       <CharacterSpinner />
         )}
 
@@ -5861,8 +5785,13 @@ useEffect(() => {
           <CharacterSpinner />
         )}
 
-      {isRestoring && screen !== 'intro' && (
-        <CharacterSpinner />
+      {resumePending && (screen === 'quiz' || screen === 'castingQuiz') && (
+        <div role="status" aria-label="게임 복귀 준비 중" style={{
+          position: 'fixed', inset: 0, zIndex: 1000000,
+          touchAction: 'none', pointerEvents: 'auto'
+        }}>
+          {resumeNotice && <CharacterSpinner />}
+        </div>
       )}
 
 
@@ -5873,7 +5802,8 @@ useEffect(() => {
           enableSocialLogin={ENABLE_SOCIAL_LOGIN}
           authUser={authUser}
           authChecked={authChecked}
-          introAnimationDone={introAnimationDone}
+          progress={introProgress}
+          ready={introReady}
           onStart={enterCharacterScreen}
           onLogin={() => {
 
@@ -6006,9 +5936,14 @@ useEffect(() => {
       )}
 
 
-      {screen === 'grade' && !isLoadingCastingQuiz &&(
+      {(screen === 'intro' || screen === 'grade') &&
+
+        !isLoadingCastingQuiz && (
 
         <ModeScreen
+          collectionSharing={collectionSharing}
+          sharingBusy={sharingBusy}
+          changeCollectionSharing={changeCollectionSharing}
 
           CharAvatar={CharAvatar}
 
@@ -6126,9 +6061,6 @@ useEffect(() => {
           scrollRef={scrollRef}
           inputRef={inputRef}
 
-          showReportMenu={showReportMenu}
-          setShowReportMenu={setShowReportMenu}
-
           currentUser={currentUser}
 
           showReportToast={showReportToast}
@@ -6147,6 +6079,7 @@ useEffect(() => {
 
           allMovies={allMovies}
 
+          resumePending={resumePending}
           submit={submit}
 
           playClick={playClick}
@@ -6154,7 +6087,7 @@ useEffect(() => {
           nextH={nextH}
           nextQ={nextQ}
 
-          doSkip={doSkip}
+          doSkip={(...args) => { if (!resumePending && !isPausedRef.current) return doSkip(...args) }}
 
           choices={choices}
 
@@ -6309,19 +6242,22 @@ useEffect(() => {
 
 
       {rankingOrigin && screen === rankingOrigin && (
-        <RankingScreen ranking={ranking} currentUser={currentUser} LEVEL_TITLES={LEVEL_TITLES}
+        <div style={{display:sharedCollection ? 'none' : 'contents'}}><RankingScreen onOpenCollection={setSharedCollection} ranking={fullRanking} rankingError={rankingError} currentUser={currentUser} LEVEL_TITLES={LEVEL_TITLES}
           selGrade={rankingOrigin === 'result' ? selGrade : 'default'}
-          displayScore={rankingOrigin === 'result' ? score : (ranking.find(r => String(r.user_id) === String(currentUser?.userId))?.score ?? currentUser?.score ?? 0)}
+          displayScore={rankingOrigin === 'result' ? score : (fullRanking.find(r => String(r.user_id) === String(currentUser?.userId))?.score ?? currentUser?.score ?? 0)}
           CHARS={CHARS} CharAvatar={CharAvatar} authUser={authUser}
           showAppToast={showAppToast} setProfileStats={setProfileStats}
           setProfileUser={setProfileUser} setAnimateStats={setAnimateStats}
           getProfileStats={getProfileStats} supabase={supabase} setShowProfile={setShowProfile}
-          loading={rankingLoading} onClose={() => setRankingOrigin(null)} />
+          loading={rankingLoading} onClose={() => setRankingOrigin(null)} /></div>
       )}
+
+      {sharedCollection && rankingOrigin && <div style={{position:'fixed',inset:0,zIndex:101,background:'#242628',display:'flex',justifyContent:'center'}}><div style={{width:'100%',maxWidth:480}}><Collection onLoadFailure={handleCollectionFailure} key={sharedCollection.user_id} authUser={authUser} supabase={supabase} collectionTargetUserId={sharedCollection.user_id} collectionOwnerName={sharedCollection.nickname} onClose={() => setSharedCollection(null)} setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped} setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders} setWatchProviders={setWatchProviders}/></div></div>}
 
       {screen === 'collection' && (
 
         <Collection
+          onLoadFailure={handleCollectionFailure}
 
           authUser={authUser}
           supabase={supabase}
@@ -6492,6 +6428,14 @@ useEffect(() => {
       />
 
 
+      {collectionNotice && (
+        <div style={{position:'fixed', inset:0, zIndex:100000, background:'rgba(0,0,0,.65)', display:'flex', alignItems:'center', justifyContent:'center'}}>
+          <div role="alertdialog" aria-modal="true" aria-label="컬렉션 안내" style={{width:'calc(100% - 48px)', maxWidth:340, background:'#f8f1e3', color:'#33271b', borderRadius:16, padding:24, boxSizing:'border-box', textAlign:'center', border:'1px solid #c6a15d'}}>
+            <div style={{fontSize:16, fontWeight:700, marginBottom:20}}>나중에 다시 접속해주세요.</div>
+            <button onClick={() => setCollectionNotice(false)} style={{border:0, borderRadius:8, padding:'10px 32px', background:'#a77920', color:'#fff', fontWeight:700}}>확인</button>
+          </div>
+        </div>
+      )}
       {showToast && (
 
         <div style={{
