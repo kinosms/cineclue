@@ -1102,7 +1102,6 @@ async function completeAccountMerge(user) {
       // 통합된 계정으로 다시 게임 진입
       setScreen('intro')
       setIntroAnimationDone(true)
-      if (process.env.NODE_ENV === 'development') console.log('[Account Merge] 완료', data)
     return data
   })()
 
@@ -3399,7 +3398,6 @@ useEffect(() => {
 
     // DB 상세 메타데이터가 동기화된 경우 API 호출 생략
     if (movie.tmdb_id && movie.tmdb_detail_synced_at) {
-      if (process.env.NODE_ENV === 'development') console.log('[TMDB] DB 사용:', movie.title)
       return {
         id: movie.tmdb_id,
         media_type: movie.tmdb_media_type || 'movie',
@@ -3414,7 +3412,6 @@ useEffect(() => {
         youtubeKey: movie.youtube_key || null
       }
     }
-    if (process.env.NODE_ENV === 'development') console.log('[TMDB] API 호출:', movie.title)
     const TMDB_KEY =
       process.env.NEXT_PUBLIC_TMDB_KEY
     try {
@@ -3781,14 +3778,12 @@ async function showRewardedLifeAd() {
         RewardAdPluginEvents.Rewarded,
         () => {
           rewarded = true
-          if (process.env.NODE_ENV === 'development') console.log('[REVIVE AD] Rewarded')
         }
       )
 
       closeListener = await AdMob.addListener(
         RewardAdPluginEvents.Dismissed,
         () => {
-          if (process.env.NODE_ENV === 'development') console.log('[REVIVE AD] Dismissed', rewarded)
           finish()
         }
       )
@@ -4377,8 +4372,6 @@ const goNextCastingQuiz = () => {
       // 1️⃣ 현재 유저
       const userId = String(currentUser?.userId)
 
-      const loadStartedAt = performance.now()
-
       // 2️⃣ DB에서 퀴즈 5편 구성
       const { data: quizMovies, error: quizError } =
         await supabase.rpc('get_quiz_movies', {
@@ -4390,12 +4383,6 @@ const goNextCastingQuiz = () => {
         console.error('[퀴즈 로딩] RPC 오류:', quizError)
         throw quizError
       }
-
-      if (process.env.NODE_ENV === 'development') console.log(
-        '[퀴즈 로딩] RPC 조회:',
-        Math.round(performance.now() - loadStartedAt) + 'ms',
-        '출제 영화:', quizMovies?.length
-      )
 
       if (!Array.isArray(quizMovies) || quizMovies.length !== 5) {
         throw new Error('출제 영화 5편 확보 실패')
@@ -4423,11 +4410,6 @@ const goNextCastingQuiz = () => {
         sel.map(async movie => {
           const tmdbStartedAt = performance.now()
           const tmdb = await loadTMDB(movie)
-          if (process.env.NODE_ENV === 'development') console.log(
-            '[퀴즈 로딩] TMDB:',
-            movie.title,
-            Math.round(performance.now() - tmdbStartedAt) + 'ms'
-          )
           const providersPromise = preloadRoundProviders(
             movie.tmdb_id || tmdb?.id,
             tmdb?.media_type || movie.tmdb_media_type || 'movie'
@@ -4457,8 +4439,6 @@ const goNextCastingQuiz = () => {
               }
 
               const timeout = setTimeout(() => {
-
-                if (process.env.NODE_ENV === 'development') console.warn('[포스터 로딩] 시간 초과:', movie.title)
 
                 finish()
 
@@ -4554,14 +4534,6 @@ const goNextCastingQuiz = () => {
       setScreen('mode')
       return
     }
-
-      if (process.env.NODE_ENV === 'development') console.log(
-
-        '[퀴즈 로딩] 전체 소요시간:',
-
-        Math.round(performance.now() - loadStartedAt) + 'ms'
-
-      )
 
       setPool(updated)
       setQuestionReady(true)
