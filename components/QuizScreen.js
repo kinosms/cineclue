@@ -3,7 +3,7 @@ import {
   playSound,
   pauseBgmForVideo
 } from '../library/audioManager'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { getModeSkin } from './ModeSkins'
 import DefaultAnimatedBackground from './DefaultAnimatedBackground'
 
@@ -124,6 +124,7 @@ useEffect(() => {
     '/combo/fire.webp',
 
     skin.background,
+    '/skins/default/fail.webp',
     ...(skin.hints || []),
     ...(skin.answers || []),
 
@@ -181,6 +182,55 @@ useEffect(() => {
   }
 }, [answered, fbt, qi])
 
+  // 넘기기 타이머: 마지막 5초 경고 (progress는 경과율)
+  const timerDuration = quizMode === 'objective' ? 15 : 30
+  const remainingSeconds = Math.ceil(timerDuration * (100 - progress) / 100 - 1e-9)
+  const showCountdownFlash = !answered && !loading && questionReady &&
+    !showSpinner && remainingSeconds >= 1 && remainingSeconds <= 5
+
+  // 퀴즈 포인트 감소 효과
+  const basePoint = getPts(mode)
+  const prevPointRef = useRef(null)
+  const pointRef = useRef(null)
+  const pointLossRef = useRef(null)
+
+  useEffect(() => {
+    const prev = prevPointRef.current
+    const ready = !loading && questionReady && !!pool?.[qi]
+    prevPointRef.current = ready ? { qi, sh, point: basePoint } : null
+
+    if (!ready || answered || !prev || prev.qi !== qi ||
+        sh <= prev.sh || basePoint >= prev.point) return
+
+    const point = pointRef.current
+    const loss = pointLossRef.current
+    if (!point || !loss || typeof loss.animate !== 'function') return
+
+    const shake = point.animate([
+      { transform: 'scale(1)' },
+      { transform: 'scale(1.15)', color: '#FF6464', offset: .25 },
+      { transform: 'scale(.95)', offset: .55 },
+      { transform: 'scale(1)' }
+    ], { duration: 450, easing: 'ease-out' })
+
+    loss.textContent = `${basePoint - prev.point}pt`
+    const fly = loss.animate([
+      { transform: 'translate(0, 0) scale(.8)', opacity: 0 },
+      { transform: 'translate(-8px, 2px) scale(1.15)', opacity: 1, offset: .15 },
+      { opacity: 1, offset: .45 },
+      { transform: 'translate(-28px, 24px) scale(.9)', opacity: 0 }
+    ], { duration: 800, easing: 'ease-out' })
+
+    fly.onfinish = () => { loss.textContent = '' }
+
+    return () => {
+      fly.onfinish = null
+      shake.cancel()
+      fly.cancel()
+      loss.textContent = ''
+    }
+  }, [basePoint, qi, sh, loading, questionReady, answered])
+
   if (loading || !pool || !questionReady || !pool[qi]) {
 
     return (
@@ -209,7 +259,6 @@ useEffect(() => {
 
   const m = pool[qi]
   const currentMode = MODES.find(mode => mode.key === selGrade)
-  const basePoint = getPts(mode)
   const safeSuggestions = suggestions || []
 
   const safeAllMovies = allMovies || []
@@ -308,13 +357,13 @@ useEffect(() => {
         {/* 디폴트 스킨 애니메이션 배경 */}
         {!hasCustomBackground && <DefaultAnimatedBackground />}
 
-        {/* 최종 오답 레드 플래시 */}
+        {/* 시간 초과 직전 레드 플래시 */}
 
-          {answered && fbt === 'sk' && (
+          {showCountdownFlash && (
 
             <div
-
-              key={`wrong-flash-${qi}`}
+              className="countdown-flash"
+              key={`countdown-flash-${qi}-${remainingSeconds}`}
 
               style={{
 
@@ -462,14 +511,35 @@ useEffect(() => {
             </div>
 
             {/* 퀴즈점수 */}
-              <div style={{
-                fontSize: '1.6rem',
-                fontWeight: 800,
-                color: skin.colors.point,
-                whiteSpace: 'nowrap'
-              }}>
-                {basePoint}pt
-              </div>
+            <div style={{
+              position: 'relative',
+              flexShrink: 0,
+              fontSize: '1.6rem',
+              fontWeight: 800,
+              color: skin.colors.point,
+              whiteSpace: 'nowrap',
+              overflow: 'visible'
+            }}>
+              <span ref={pointRef} style={{ display: 'inline-block' }}>
+                {`${basePoint}pt`}
+              </span>
+              <span
+                ref={pointLossRef}
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: 6,
+                  right: '100%',
+                  fontSize: '1.1rem',
+                  fontWeight: 900,
+                  color: '#FF6464',
+                  textShadow: '0 2px 4px rgba(0,0,0,.85)',
+                  opacity: 0,
+                  pointerEvents: 'none',
+                  zIndex: 30
+                }}
+              />
+            </div>
           </div>
 
 
@@ -931,7 +1001,7 @@ useEffect(() => {
             paddingBottom: '20px',
             flexShrink: 0
           }}>
-            {fb && fbt !== 'ok' && (
+            {fb && fbt == 'ok' && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -960,81 +1030,7 @@ useEffect(() => {
                     {fb}
                   </div>
 
-                {/* 오답일 때만 신고 */}
-                {fbt === 'sk' && (
-                  <div style={{
-                    position: 'relative',
-                    zIndex: showReportMenu ? 9999 : 'auto'
-                  }}>
-                    <button
-                      onClick={() =>
-                        setShowReportMenu(v => !v)
-                      }
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: (isPeriodSkin || isAnimation || isAsia || isMystery || isKorea || isSciFi)
-                        ? skin.colors.reportText
-                        : isHorrorParty
-                          ? 'rgba(255,255,255,.85)'
-                          : 'rgba(92,91,91,.72)',
 
-                      textShadow: (isPeriodSkin || isAnimation || isAsia || isMystery || isKorea || isSciFi)
-                        ? skin.colors.reportShadow
-                        : isHorrorParty
-                          ? '0 2px 5px rgba(0,0,0,.9)'
-                          : 'none',
-                        fontSize: '0.8rem',
-                        cursor: 'pointer',
-                        padding: 2
-                      }}>
-                      신고
-                    </button>
-
-                    {showReportMenu && (
-                      <div style={{
-                        position: 'absolute',
-                        right: 0,
-                        bottom: '100%',
-                        marginBottom: 6,
-                        background: '#fff',
-                        border: '1px solid #ece8e2',
-                        borderRadius: 12,
-                        overflow: 'hidden',
-                        boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
-                        zIndex: 100,
-                        minWidth: 96
-                      }}>
-                        <button
-                          onClick={() => handleReport('title')}
-                          style={{
-                            width: '100%',
-                            border: 'none',
-                            background: '#fff',
-                            padding: '10px 12px',
-                            fontSize: '0.74rem',
-                            textAlign: 'left'
-                          }}>
-                          제목 오류
-                        </button>
-
-                        <button
-                          onClick={() => handleReport('hint')}
-                          style={{
-                            width: '100%',
-                            border: 'none',
-                            background: '#fff',
-                            padding: '10px 12px',
-                            fontSize: '0.74rem',
-                            textAlign: 'left',
-                            borderTop: '1px solid #f2efea'
-                          }}>
-                          힌트 오류
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             )}
 
@@ -1060,25 +1056,29 @@ useEffect(() => {
                     height: 48,
                     border: isSpecialSkin
                     ? 'none'
-                    : '1px solid #D5C5B2',
-                    borderRadius: isSpecialSkin ? 12 : 30,
-                    background: isSpecialSkin
-
+                    : '1px solid #A88B65',
+                  borderRadius: isSpecialSkin ? 12 : 30,
+                  background: isSpecialSkin
                     ? `url(${skin.buttons.nextHint}) center / 100% 100% no-repeat`
-
-                    : 'linear-gradient(180deg, #FFFFFF 0%, #F8F4EE 100%)',
-
+                    : 'linear-gradient(180deg, #80664C 0%, #59432F 48%, #38291F 100%)',
                   boxShadow: isSpecialSkin
-
                     ? 'none'
-
-                    : 'inset 0 2px 3px rgba(255,255,255,.95), 0 3px 6px rgba(100,65,30,.15)',
-                    color: skin.colors.nextHintText,
-                    fontWeight: 700,
-                    fontSize: '0.8rem',
-                    opacity: (sh >= 5 || lockChoice || isFlashing) ? 0.45 : 1,
-                    pointerEvents: (sh >= 5 || lockChoice || isFlashing) ? 'none' : 'auto',
-                    textShadow: skin.colors.nextHintShadow
+                    : 'inset 0 2px 2px rgba(255,255,255,.28), inset 0 -3px 5px rgba(0,0,0,.35), 0 4px 8px rgba(0,0,0,.4)',
+                  color: isSpecialSkin
+                    ? skin.colors.nextHintText
+                    : '#FFF5E8',
+                  fontWeight: isSpecialSkin ? 700 : 800,
+                  fontSize: isSpecialSkin ? '0.8rem' : '0.9rem',
+                  opacity: (sh >= 5 || lockChoice || isFlashing)
+                    ? (isSpecialSkin ? 0.45 : 0.65)
+                    : 1,
+                  pointerEvents: (sh >= 5 || lockChoice || isFlashing)
+                    ? 'none'
+                    : 'auto',
+                  textShadow: isSpecialSkin
+                    ? skin.colors.nextHintShadow
+                    : '0 1px 3px rgba(0,0,0,.9)'
+                   
                   }}
                 >
                   다음 힌트
@@ -1095,27 +1095,19 @@ useEffect(() => {
                     position: 'relative',
                     overflow: 'hidden',
                     border: isSpecialSkin
-
                       ? 'none'
-
-                      : '1px solid #D5C5B2',
+                      : '1px solid #A88B65',
                     borderRadius: isSpecialSkin ? 12 : 30,
                     padding: 0,
                     background: isHorrorParty
-
                       ? `url(${skin.buttons.nextHint}) center / 100% 100% no-repeat`
-
                       : isSpecialSkin
-
                         ? `url(${skin.buttons.skip}) center / 100% 100% no-repeat`
-
-                        : 'linear-gradient(180deg, #FFFFFF 0%, #F8F4EE 100%)',
-
+                        : 'linear-gradient(180deg, #45413C 0%, #292622 50%, #1C1916 100%)',
                     boxShadow: isSpecialSkin
-
                       ? 'none'
-
-                      : 'inset 0 2px 3px rgba(255,255,255,.95), 0 3px 6px rgba(100,65,30,.15)',
+                      : 'inset 0 2px 2px rgba(255,255,255,.2), inset 0 -3px 5px rgba(0,0,0,.35), 0 4px 8px rgba(0,0,0,.4)',
+                    
                     transform: buttonActive ? 'scale(0.95)' : 'scale(1)',
                     transition: 'transform 0.1s ease'
                   }}
@@ -1131,7 +1123,11 @@ useEffect(() => {
                         ? `url(${skin.buttons.skipFill}) left center / 100% 100% no-repeat`
                         : isHorrorParty
                           ? `url(${skin.buttons.skipFill}) left center / auto 100% no-repeat`
-                          : '#e8808c',
+                          : 'linear-gradient(180deg, #B89560 0%, #94703E 45%, #6B4B28 100%)',
+
+                          boxShadow: isSpecialSkin
+                            ? 'none'
+                            : 'inset 0 2px 2px rgba(255,255,255,.35), inset 0 -3px 4px rgba(0,0,0,.25)',
 
                       clipPath: (isSpecialSkin && !isHorrorParty)
                         ? `inset(0 ${100 - progress}% 0 0)`
@@ -1157,24 +1153,34 @@ useEffect(() => {
                         alignItems: 'center',
                         justifyContent: 'center',
                         zIndex: 2,
-                        color: isAnimation
-                          ? '#FFFFFF'
-                          : isSciFi
-                            ? '#FFFFFF'
-                            : isHorrorParty
-                              ? (progress >= 45 ? '#fff' : '#7a0d0d')
-                              : (isAsia || isMystery)
-                                ? skin.colors.buttonText
-                                : (progress >= 45 ? '#fff' : '#1a1814'),
-                        textShadow: isSciFi
-                          ? '0 2px 5px rgba(0,0,0,.95)'
+                        color: !isSpecialSkin
+                          ? '#FFF5E8'
                           : isAnimation
-                            ? '0 1px 3px rgba(0,0,0,.85)'
-                            : isMystery
-                              ? '0 1px 2px rgba(0,0,0,.65)'
-                              : 'none',
-                        fontWeight: 700,
-                        fontSize: '0.8rem',
+
+                            ? (progress >= 45 ? '#FFFFFF' : '#303846')
+                            : isSciFi
+                              ? '#FFFFFF'
+                              : isHorrorParty
+                                ? (progress >= 45 ? '#fff' : '#7a0d0d')
+                                : (isAsia || isMystery)
+                                  ? skin.colors.buttonText
+                                  : (progress >= 45 ? '#fff' : '#1a1814'),
+                        textShadow: !isSpecialSkin
+                          ? '0 1px 3px rgba(0,0,0,.95)'
+                          : isSciFi
+                            ? '0 2px 5px rgba(0,0,0,.95)'
+                            : isAnimation
+
+                              ? (progress >= 45
+
+                                  ? '0 1px 3px rgba(0,0,0,.85)'
+
+                                  : 'none')
+                              : isMystery
+                                ? '0 1px 2px rgba(0,0,0,.65)'
+                                : 'none',
+                        fontWeight: isSpecialSkin ? 700 : 800,
+                        fontSize: isSpecialSkin ? '0.8rem' : '0.9rem',
                         pointerEvents: 'none'
                       }}
                     >
@@ -2067,6 +2073,7 @@ useEffect(() => {
                 )}
 
                 {/* 하단 버튼 */}
+                {fbt !== 'sk' && (
                 <button
                   
                   onClick={() => {
@@ -2100,12 +2107,73 @@ useEffect(() => {
                   >
                   {qi + 1 < pool.length ? '다음 문제' : '결과 보기'}
                 </button>
+                )}
               </>
             )}
           </div>
         </div>
-      </div>
+        {answered && fbt === 'sk' && (
+          <div key={`fail-overlay-${qi}`} style={{
+            position: 'absolute', inset: 0, zIndex: 1000,
+            background: 'rgba(0,0,0,.66)', display: 'flex',
+            alignItems: 'center', justifyContent: 'center', padding: 24
+          }}>
+            <div style={{ width: '100%', maxWidth: 340, display: 'flex',
+              flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+              <img src="/skins/default/fail.webp" alt="FAIL" className="fail-stamp" style={{
+                width: '88%', height: 'auto', display: 'block',
+                animation: 'failStampHit .42s cubic-bezier(.2,.8,.3,1) both'
+              }} />
+              <div className="fail-actions" style={{
+                position: 'relative',
+                width: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
+                animation: 'failActionsIn .22s .32s ease-out both'
+              }}>
+                {/* 하단 버튼 */}
+                <button
+                  
+                  onClick={() => {
+                    playSound('click')
+                    nextQ()
+                  }}
+                    style={{
+                      width: '100%',
+                      height: 54,
+                      borderRadius: 14,
+                      border: isHorrorParty ? 'none' : 'none',
+                      background: `url(${skin.buttons.nextQuiz}) center / 100% 100% no-repeat`,
+                      color: isMystery
+                        ? skin.colors.nextQuizText
+                        : isHorrorParty
+                          ? '#850a0a'
+                          : isSpecialSkin
+                            ? skin.colors.buttonText
+                            : '#fff',
 
+                      textShadow: isMystery
+                        ? skin.colors.nextQuizShadow
+                        : isHorrorParty
+                          ? '0 2px 5px rgba(0,0,0,.8)'
+                          : 'none',
+                      fontWeight: 800,
+                      fontSize: '1rem',
+                      boxShadow: 'inset 0 2px 2px rgba(255,255,255,.22), 0 6px 16px rgba(0,0,0,.55)',
+                      cursor: 'pointer',
+                      overflow: 'hidden'
+                    }}
+                  >
+                  {qi + 1 < pool.length ? '다음 문제' : '결과 보기'}
+                </button>
+                
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* 신고 toast */}
       {showReportToast && (
@@ -2130,6 +2198,20 @@ useEffect(() => {
 
       <style jsx>{`
 
+       @keyframes failStampHit {
+         0% { transform: scale(1.85); opacity: 0; }
+         35% { opacity: 1; }
+         60% { transform: scale(.94); opacity: 1; }
+         100% { transform: scale(1); opacity: 1; }
+       }
+       @keyframes failActionsIn {
+         from { opacity: 0; transform: translateY(8px); }
+         to { opacity: 1; transform: translateY(0); }
+       }
+       @media (prefers-reduced-motion: reduce) {
+         .fail-stamp, .fail-actions { animation: none !important; }
+         .countdown-flash { display: none !important; }
+       }
        @keyframes wrongScreenFlash {
 
         0%   { opacity: 0; }
@@ -2141,8 +2223,6 @@ useEffect(() => {
         100% { opacity: 0; }
 
       }
-
-        }
 
       `}</style>
 

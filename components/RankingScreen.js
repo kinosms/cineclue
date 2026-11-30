@@ -352,94 +352,130 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
   </span>
 </div>
 
-                            {/* 캐릭터 + 📊 */}
-                            {r ? (
-                              <div style={{
-                                position: 'relative',
-                                width: 28,
-                                height: 28,
-                                flexShrink: 0
-                              }}>
+  {/* 캐릭터 + 📊 */}
+  {r ? (
+  <div style={{
+  position: 'relative',
+  width: 28,
+  height: 28,
+  flexShrink: 0
+  }}>
 
-                                {/* 캐릭터 */}
-                                <div
-                                  onClick={async() => {
-                                    if (!authUser) {
-                                      showAppToast('로그인 후 이용 가능합니다')
-                                      return
-                                    }
-                                    playSound('click')
-                                    // 🔥 이전 프로필 초기화
-                                    setProfileStats(null)
-                                    // 🔥 랭킹 row 자체 저장
-                                    setProfileUser(r)
-                                    setAnimateStats(false)
-                                      const profile = await getProfileStats(
-                                        supabase,
-                                        r.user_id
-                                      )
-                                    setProfileStats(profile)
-                                    requestAnimationFrame(() => {
-                                      setAnimateStats(true)
-                                    })
-                                    setShowProfile(true)
-                                  }}
-                                  style={{
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  <CharAvatar
-                                    charId={r.character_id}
-                                    size={40}
-                                  />
-                                </div>
-                              
-                              </div>
-                            ) : (
-                              <div style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: '50%',
-                                background: '#f0eeea',
-                                flexShrink: 0
-                              }} />
-                            )}
-                            {/* 이름 */}
-                            <div style={{
-                              flex: 1,
-                              minWidth: 0,
-                              marginLeft: 15,
-                            }}>
-                              <div style={{
-                                fontSize:
-                                (r?.nickname || '').length >= 13 ? '0.65rem' :
-                                (r?.nickname || '').length >= 10 ? '0.7rem' :
-                                (r?.nickname || '').length >= 7 ? '0.8rem' :
-                                (r?.nickname || '').length >= 5 ? '0.85rem' :
-                                '0.95rem',
-                                fontWeight: 700,
-                                color: r
-                                  ? isSciFi
-                                    ? '#FFFFFF'
-                                    : isHorrorParty
-                                      ? '#f2f2f2'
-                                      : '#1a1814'
-                                  : isSciFi
-                                    ? 'rgba(255,255,255,.35)'
-                                    : isHorrorParty
-                                      ? 'rgba(255,255,255,.35)'
-                                      : '#c0bbb4',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }}>
-                                {r
-                                  ? (r.nickname || char?.name || 'USER')
-                                  : '-'
-                                }
-                              </div>
-                            </div>
-                            {/* 점수 및 최고 연속 정답 기록 */}
+  {/* 캐릭터 */}
+  <div
+    onClick={async() => {
+      if (!authUser) {
+        showAppToast('로그인 후 이용 가능합니다')
+        return
+      }
+      playSound('click')
+      // 🔥 이전 프로필 초기화
+      setProfileStats(null)
+      // 🔥 랭킹 row 자체 저장
+      setProfileUser(r)
+      setAnimateStats(false)
+        const profile = await getProfileStats(
+          supabase,
+          r.user_id
+        )
+      setProfileStats(profile)
+      requestAnimationFrame(() => {
+        setAnimateStats(true)
+      })
+      setShowProfile(true)
+    }}
+    style={{
+      cursor: 'pointer'
+    }}
+  >
+    <CharAvatar
+      charId={r.character_id}
+      size={40}
+    />
+  </div>
+
+  </div>
+  ) : (
+  <div style={{
+  width: 28,
+  height: 28,
+  borderRadius: '50%',
+  background: '#f0eeea',
+  flexShrink: 0
+  }} />
+  )}
+  {/* 이름 */}
+  <div style={{
+  flex: 1,
+  minWidth: 0,
+  marginLeft: 15,
+  }}>
+  <div style={{
+  fontSize:
+  (r?.nickname || '').length >= 13 ? '0.65rem' :
+  (r?.nickname || '').length >= 10 ? '0.7rem' :
+  (r?.nickname || '').length >= 7 ? '0.8rem' :
+  (r?.nickname || '').length >= 5 ? '0.85rem' :
+  '0.95rem',
+  fontWeight: 700,
+  color: r
+    ? isSciFi
+      ? '#FFFFFF'
+      : isHorrorParty
+        ? '#f2f2f2'
+        : '#1a1814'
+    : isSciFi
+      ? 'rgba(255,255,255,.35)'
+      : isHorrorParty
+        ? 'rgba(255,255,255,.35)'
+        : '#c0bbb4',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap'
+  }}>
+    {r
+
+      ? (r.nickname || char?.name || 'USER')
+
+      : '-'
+
+    }
+
+  </div>
+
+  {r && (
+
+    <div style={{
+
+      fontSize: '0.75rem',
+
+      fontWeight: 700,
+
+      marginTop: 3,
+
+      lineHeight: 1.1,
+
+      color: isSciFi
+
+        ? '#78efff'
+
+        : isHorrorParty
+
+          ? '#ffd19a'
+
+          : '#8B6332'
+
+    }}>
+
+      Lv.{Math.floor(Math.max(0, Number(r.score) || 0) / 50000) + 1}
+
+    </div>
+
+  )}
+
+  </div>
+
+  {/* 점수 및 최고 연속 정답 기록 */}
 
 <div style={{
 
@@ -637,17 +673,32 @@ export default function RankingScreen({ ranking, currentUser, selGrade, displayS
                           </div>
                           <CharAvatar charId={selChar} size={28} />
                           <div style={{
+                          flex: 1,
+                          minWidth: 0
+                        }}>
+                          <div style={{
                             fontSize: '0.85rem',
                             fontWeight: 700,
                             color: isSciFi ? '#FFFFFF' : undefined,
-                            flex: 1,
-                            minWidth: 0,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap'
                           }}>
                             {myRankData?.nickname || 'USER'}
                           </div>
+
+                          <div style={{
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            marginTop: 3,
+                            lineHeight: 1.1,
+                            color: isSciFi
+                              ? '#78efff'
+                              : '#8B6332'
+                          }}>
+                            Lv.{level}
+                          </div>
+                        </div>
                           {/* 내 점수 및 최고 연속 정답 기록 */}
 
                           <div style={{

@@ -257,13 +257,17 @@ useEffect(() => {
 
         height: '100dvh',
 
-        background: `
+        backgroundColor: '#211913',
 
-          radial-gradient(circle at top, #2d241d 0%, #141414 45%),
+        backgroundImage: "url('/skins/collection/background.webp')",
 
-          #111
+        backgroundSize: '125% 125%',
 
-        `,
+        backgroundPosition: 'center',
+
+        backgroundRepeat: 'no-repeat',
+
+        animation: 'collectionBgFlow 14s ease-in-out infinite',
 
         overflow: 'hidden',
 
@@ -273,11 +277,31 @@ useEffect(() => {
 
         display: 'flex',
 
-        flexDirection: 'column'
+        flexDirection: 'column',
 
-      }}
+              }}
 
-    >
+            >
+
+        <style>{`
+
+        @keyframes collectionBgFlow {
+
+          0%, 100% {
+
+            background-position: 0% 0%;
+
+          }
+
+          50% {
+
+            background-position: 100% 100%;
+
+          }
+
+        }
+
+      `}</style>
 
      
 
@@ -364,7 +388,7 @@ useEffect(() => {
 
             letterSpacing: '0.24em',
 
-            color: '#d1bfa3',
+            color: '#E5CBA6',
 
             marginBottom: 10,
 
@@ -388,7 +412,11 @@ useEffect(() => {
 
             lineHeight: 1.05,
 
-            marginBottom: 7
+            marginBottom: 7,
+
+            color: '#FFF5E8',
+
+            textShadow: '0 2px 4px rgba(0,0,0,0.6)'
 
           }}
 
@@ -415,7 +443,7 @@ useEffect(() => {
 
               fontSize: 15,
 
-              color: 'rgba(255,255,255,0.55)'
+              color: 'rgba(255,255,255,0.8)'
 
             }}
 
@@ -455,7 +483,7 @@ useEffect(() => {
                 WebkitAppearance: 'none',
                 border: 'none',
                 background: 'transparent',
-                color: 'rgba(255,255,255,0.58)',
+                color: 'rgba(255,255,255,0.85)',
                 fontSize: '0.82rem',
                 fontWeight: 500,
                 letterSpacing: '-0.01em',
@@ -507,7 +535,7 @@ useEffect(() => {
 
                 padding: 0,
 
-                color: 'rgba(255,255,255,0.65)',
+                color: 'rgba(255,255,255,0.85)',
 
                 display: 'flex',
 
@@ -540,7 +568,7 @@ useEffect(() => {
           marginTop: 10,
           height: 1,
           width: '100%',
-          background: 'rgba(255,255,255,0.08)'
+          background: 'rgba(255,255,255,0.18)'
         }} />
 
       </div>

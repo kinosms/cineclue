@@ -1756,6 +1756,55 @@ function restoreAppSnapshot(options = {}) {
   const currentUser = safeUsers.find(u =>
     u.userId === authUser?.id
   ) || null
+  // 레벨업 타이틀 확인 상태 관리
+const [lastSeenLevel, setLastSeenLevel] = useState(null)
+
+const levelUserId = currentUser?.userId
+
+const currentLevel =
+  Math.floor((currentUser?.score ?? 0) / 50000) + 1
+
+const levelStorageKey = levelUserId
+  ? `cineclue_seen_level_${levelUserId}`
+  : null
+
+useEffect(() => {
+  if (!levelStorageKey) {
+    setLastSeenLevel(null)
+    return
+  }
+
+  const saved = localStorage.getItem(levelStorageKey)
+
+  if (saved === null) {
+    localStorage.setItem(
+      levelStorageKey,
+      String(currentLevel)
+    )
+    setLastSeenLevel(currentLevel)
+  } else {
+    setLastSeenLevel(Number(saved))
+  }
+}, [levelStorageKey, currentLevel])
+
+// 새로운 타이틀 획득 여부
+const hasNewLevelTitle =
+  !!levelStorageKey &&
+  lastSeenLevel !== null &&
+  Math.min(currentLevel, 100) >
+    Math.min(lastSeenLevel, 100)
+
+// 레벨업 연출 완료 후 호출
+function confirmLevelTitle() {
+  if (!levelStorageKey) return
+
+  localStorage.setItem(
+    levelStorageKey,
+    String(currentLevel)
+  )
+
+  setLastSeenLevel(currentLevel)
+}
 
   // 내 프로필 정보 변경
   const updateMyProfile = async (changes) => {
@@ -3641,9 +3690,10 @@ return () => {
 
       // 무덤 → 캐릭터 전환
       setIsRevived(true)
+      playSound('revival')
 
       await new Promise(resolve =>
-        setTimeout(resolve, 1500)
+        setTimeout(resolve, 2500)
       )
 
       // 부활 연출 종료
@@ -4982,7 +5032,7 @@ const goNextCastingQuiz = () => {
             playSound('wrong')
             setWrongCount(2)
             setLockChoice(true)
-            doSkip()
+            doSkip(true)
             return
           }
         }
@@ -5065,7 +5115,7 @@ const goNextCastingQuiz = () => {
   }
 
 
-  async function doSkip() {
+  async function doSkip(skipSound = false) {
   if (screen !== 'quiz') return
   if (answered || isSubmitting) return
   if (!currentUser?.userId) return
@@ -5137,7 +5187,10 @@ const goNextCastingQuiz = () => {
     youtubeKey: m.youtubeKey || null
   }])
 
-  setFb(`우린 답을 찾을 것이다. 늘 그랬듯이.`)
+  if (skipSound !== true) {
+    playSound('wrong')
+  }
+  setFb(``)
   setFbt('sk')
   setAnswered(true)
   const spinnerTimer = setTimeout(() => {
@@ -5907,6 +5960,8 @@ useEffect(() => {
 
           lives={lives}
 
+          hasNewLevelTitle={hasNewLevelTitle}
+
           onOpenRanking={() => openRanking('grade')}
 
           playClick={playClick}
@@ -6313,6 +6368,9 @@ useEffect(() => {
 
         showProfile={isHomeProfile || showProfile}
         editable={isHomeProfile}
+        hasNewLevelTitle={isHomeProfile && hasNewLevelTitle}
+        lastSeenLevel={lastSeenLevel}
+        confirmLevelTitle={confirmLevelTitle}
         CHARS={CHARS}
         onChangeCharacter={charId => updateMyProfile({ charId })}
         onChangeNickname={nickname => updateMyProfile({ nickname })}

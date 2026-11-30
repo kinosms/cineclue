@@ -1,8 +1,13 @@
+import { Capacitor } from '@capacitor/core'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
+
+
 const SOUND_MAP = {
   click: '/click.mp3',
   modeclick: '/modeclick.mp3',
   correct: '/correct.mp3',
   wrong: '/wrong.mp3',
+  revival: '/revival.mp3',
   hint: '/hint.mp3',
   flip: '/flip.mp3',
   bgm: '/intro.mp3',
@@ -15,7 +20,8 @@ const SOUND_MAP = {
   horror_mode_bgm: '/horror_mode_bgm.mp3',
   horror_mode_combo: '/horror_mode_combo.mp3', 
   sf_mode_bgm: '/sf_mode_bgm.mp3',
-  sf_mode_combo: '/sf_mode_combo.mp3'
+  sf_mode_combo: '/sf_mode_combo.mp3',
+  levelup: '/levelup.mp3',
 }
 
 const audioPools = {}
@@ -95,6 +101,18 @@ export function playSound(name, volume = 0.65) {
   if (typeof window === 'undefined') return
 
   if (!sfxEnabled) return
+
+  // 오답 진동 효과
+
+  if (name === 'wrong' && Capacitor.isNativePlatform()) {
+
+    Haptics.impact({
+
+      style: ImpactStyle.Light
+
+    }).catch(() => {})
+
+  }
 
   const pool = getPool(name, 4)
 

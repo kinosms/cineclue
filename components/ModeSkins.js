@@ -5,6 +5,7 @@ const makeSkin = (key, options = {}) => {
     className: options.className || `skin-${key}`,
     background: `/skins/${options.backgroundKey || assetKey}/background.webp`,
     bgm: options.bgm || null,
+    failStamp: '/skins/default/fail.webp',
     hints: Array.from(
       { length: 5 },
       (_, i) => `/skins/${assetKey}/hint${i + 1}.webp`

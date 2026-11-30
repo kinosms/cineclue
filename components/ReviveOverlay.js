@@ -72,37 +72,39 @@ export default function ReviveOverlay({
         }
 
         @keyframes reviveLifeFloat {
-
           0% {
-
             opacity: 0;
-
-            transform: translateY(8px) scale(0.85);
-
+            transform: translateY(8px) scale(0.8);
           }
-
-          20% {
-
+          35% {
             opacity: 1;
-
-            transform: translateY(0) scale(1);
-
+            transform: translateY(-4px) scale(1.6);
           }
-
-          50% {
-
+          65% {
             opacity: 1;
-
+            transform: translateY(-8px) scale(1.25);
           }
-
           100% {
-
-            opacity: 0;
-
-            transform: translateY(-40px) scale(1);
-
+            opacity: 1;
+            transform: translateY(-12px) scale(1.4);
           }
+        }
 
+        @keyframes reviveRingSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+
+        @keyframes reviveRingGlow {
+          0% { opacity: 0; }
+          15% { opacity: 1; }
+          75% { opacity: 1; }
+          100% { opacity: 0; }
+        }
+
+        @keyframes reviveHeartColor {
+          from { color: #ffffff; }
+          to { color: #ff4768; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -154,14 +156,91 @@ export default function ReviveOverlay({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              animation: 'reviveCharacterAppear 0.6s ease forwards',
+              animation: 'reviveCharacterAppear 0.8s ease forwards',
               filter: 'drop-shadow(0 0 20px rgba(255,220,130,0.7))'
             }}
           >
-            <CharAvatar
-              charId={selChar}
-              size={180}
-            />
+            <div style={{
+
+              position: 'relative',
+
+              width: 180,
+
+              height: 180
+
+            }}>
+
+              <CharAvatar
+
+                charId={selChar}
+
+                size={180}
+
+              />
+
+              <div
+
+                className="revive-motion"
+
+                style={{
+
+                  position: 'absolute',
+
+                  inset: -4,
+
+                  borderRadius: '50%',
+
+                  pointerEvents: 'none',
+
+                  animation: 'reviveRingGlow 2.2s ease forwards'
+
+                }}
+
+              >
+
+                <div
+
+                  className="revive-motion"
+
+                  style={{
+
+                    position: 'absolute',
+
+                    inset: 0,
+
+                    borderRadius: '50%',
+
+                    background: `conic-gradient(
+
+                      from 0deg,
+
+                      transparent 0deg,
+
+                      transparent 220deg,
+
+                      rgba(255,210,100,0.3) 280deg,
+
+                      #FFD36A 330deg,
+
+                      #FFFFFF 350deg,
+
+                      transparent 360deg
+
+                    )`,
+
+                    WebkitMask: 'radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px))',
+
+                    mask: 'radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px))',
+
+                    animation: 'reviveRingSpin 1.8s linear forwards'
+
+                  }}
+
+                />
+
+              </div>
+
+            </div>
           </div>
         )}
 
@@ -273,13 +352,56 @@ export default function ReviveOverlay({
 
     </>
   ) : (
-    <div style={{
-      fontSize: '1.2rem',
-      fontWeight: 900,
-      color: '#ffffff',
-      textShadow: '0 0 12px rgba(255,220,130,0.8)'
-    }}>
-      ♥ +10
+    <div
+
+      className="revive-motion"
+
+      style={{
+
+        display: 'flex',
+
+        alignItems: 'center',
+
+        gap: 6,
+
+        fontSize: '1.2rem',
+
+        fontWeight: 900,
+
+        color: '#ffffff',
+
+        textShadow: '0 0 12px rgba(255,220,130,0.8)',
+
+        animation: 'reviveLifeFloat 1.5s ease-out both'
+
+      }}
+
+    >
+
+      <span
+
+        className="revive-motion"
+
+        style={{
+
+          color: '#ff4768',
+
+          fontSize: '1.5rem',
+
+          textShadow: '0 0 15px rgba(255,71,104,0.8)',
+
+          animation: 'reviveHeartColor 0.5s ease forwards'
+
+        }}
+
+      >
+
+        ♥
+
+      </span>
+
+      <span>+10</span>
+
     </div>
   )}
 

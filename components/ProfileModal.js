@@ -36,7 +36,10 @@ export default function ProfileModal(props) {
     setCollectionReturnScreen,
     authUser,
     setCollectionTargetUserId,
-    showAppToast
+    showAppToast,
+    hasNewLevelTitle,
+    lastSeenLevel,
+    confirmLevelTitle
   } = props
 
   const [characterIndex, setCharacterIndex] = useState(0)
@@ -137,11 +140,212 @@ const genreImages = {
   }
 
   const isLoading = !profileStats && !profileLoadError
-  if (!showProfile) return null
+
+  // 레벨업 연출 상태
+const actualScore = editable
+  ? (currentUser?.score ?? 0)
+  : (profileUser?.score ?? 0)
+
+const actualLevel = Math.floor(actualScore / 50000) + 1
+const actualExp = actualScore % 50000
+
+const [animatedLevel, setAnimatedLevel] = useState(null)
+const [animatedTitleLevel, setAnimatedTitleLevel] = useState(null)
+const [animatedExp, setAnimatedExp] = useState(null)
+const [levelEffect, setLevelEffect] = useState('')
+const [titleEffect, setTitleEffect] = useState('')
+const [expTransition, setExpTransition] = useState(false)
+
+useEffect(() => {
+  setAnimatedLevel(null)
+  setAnimatedTitleLevel(null)
+  setAnimatedExp(null)
+  setLevelEffect('')
+  setTitleEffect('')
+  setExpTransition(false)
+
+  if (
+    !showProfile ||
+    !editable ||
+    !hasNewLevelTitle ||
+    isLoading ||
+    profileLoadError
+  ) return
+
+  const timers = []
+  let time = 0
+
+  const schedule = (fn, delay) => {
+    time += delay
+    timers.push(setTimeout(fn, time))
+  }
+
+  const startLevel = Math.max(1, lastSeenLevel)
+  const targetLevel = actualLevel
+
+  setAnimatedLevel(startLevel)
+  setAnimatedTitleLevel(startLevel)
+  setAnimatedExp(0)
+
+  for (
+    let level = startLevel + 1;
+    level <= targetLevel;
+    level++
+  ) {
+    // 현재 레벨 경험치 충전
+    schedule(() => {
+      setExpTransition(true)
+      setAnimatedExp(50000)
+    }, 200)
+
+    // 기존 레벨 숫자 사라짐
+    schedule(() => {
+      setLevelEffect('levelOut')
+    }, 650)
+
+    // 새로운 레벨 등장 및 게이지 초기화
+    schedule(() => {
+      playSound('levelup')
+      setAnimatedLevel(level)
+      setLevelEffect('levelIn')
+      setExpTransition(false)
+      setAnimatedExp(0)
+    }, 250)
+
+    // 레벨 후광
+    schedule(() => {
+      setLevelEffect('levelGlow')
+    }, 350)
+
+    // 기존 타이틀 눕기
+    schedule(() => {
+      setLevelEffect('')
+      setTitleEffect('titleFall')
+    }, 250)
+
+    // 새로운 타이틀 일어서기
+    schedule(() => {
+      setAnimatedTitleLevel(level)
+      setTitleEffect('titleRise')
+    }, 300)
+
+    // 타이틀 전체 후광
+    schedule(() => {
+      setTitleEffect('titleGlow')
+    }, 400)
+
+    schedule(() => {
+      setTitleEffect('')
+    }, 450)
+  }
+
+  // 최종 레벨의 실제 경험치 충전
+  schedule(() => {
+    setExpTransition(true)
+    setAnimatedExp(actualExp)
+  }, 200)
+
+  // 연출 완료
+  schedule(() => {
+    setAnimatedLevel(null)
+    setAnimatedTitleLevel(null)
+    setAnimatedExp(null)
+    setLevelEffect('')
+    setTitleEffect('')
+    setExpTransition(false)
+    confirmLevelTitle?.()
+  }, 700)
+
+  return () => {
+    timers.forEach(clearTimeout)
+  }
+}, [
+  showProfile,
+  editable,
+  hasNewLevelTitle,
+  isLoading,
+  profileLoadError,
+  lastSeenLevel,
+  actualLevel,
+  actualExp
+])
+
+if (!showProfile) return null
 
   return (
     <>
      <style>{`
+        
+        @keyframes levelOut {
+          from {
+            transform: translateY(0);
+            opacity: 1;
+          }
+          to {
+            transform: translateY(-18px);
+            opacity: 0;
+          }
+        }
+
+        @keyframes levelIn {
+          0% {
+            transform: translateY(18px) scale(.85);
+            opacity: 0;
+          }
+          65% {
+            transform: translateY(0) scale(1.18);
+            opacity: 1;
+          }
+          100% {
+            transform: translateY(0) scale(1);
+            opacity: 1;
+          }
+        }
+
+        @keyframes levelGlow {
+          0%, 100% {
+            filter: none;
+          }
+          50% {
+            filter: drop-shadow(0 0 7px #FFD700);
+          }
+        }
+
+        @keyframes titleFall {
+          from {
+            transform: perspective(350px) rotateX(0deg);
+            opacity: 1;
+          }
+          to {
+            transform: perspective(350px) rotateX(90deg);
+            opacity: 0;
+          }
+        }
+
+        @keyframes titleRise {
+          from {
+            transform: perspective(350px) rotateX(90deg);
+            opacity: 0;
+          }
+          to {
+            transform: perspective(350px) rotateX(0deg);
+            opacity: 1;
+          }
+        }
+
+        @keyframes titleGlow {
+          0%, 100% {
+            text-shadow: none;
+          }
+          50% {
+            text-shadow:
+              0 0 3px #FFFFFF,
+              0 0 8px #FFD700,
+              0 0 18px #FFD700,
+              0 0 28px #FFB700;
+          }
+        }
+
         @keyframes profileBgFlow {
         0%, 100% {
           background-position: 0% 0%, 100% 100%, 0% 0%;
@@ -201,7 +405,19 @@ const genreImages = {
             }}>
               {/* 닫기 */}
               <div
-                onClick={() => { if (!saving) setShowProfile(false) }}
+                onClick={() => {
+
+                  if (saving) return
+
+                  if (editable && hasNewLevelTitle) {
+
+                    confirmLevelTitle?.()
+
+                  }
+
+                  setShowProfile(false)
+
+                }}
                 style={{
                   position: 'absolute',
                   top: 12,
@@ -256,21 +472,19 @@ const genreImages = {
                 {/* 🔥 점수 기반 계산 */}
                 {(() => {
 
-                  const displayScore =
-                    profileUser?.score ??
-                    currentUser?.score ??
-                    0
+                  const displayScore = actualScore
 
                   const displayLevel =
-                    Math.floor(displayScore / 50000) + 1
+                    animatedLevel ?? actualLevel
+
+                  const displayTitleLevel =
+                    animatedTitleLevel ?? actualLevel
 
                   const displayCurrentExp =
-                    displayScore % 50000
+                    animatedExp ?? actualExp
 
                   const displayLevelPercent =
-                    Math.round(
-                      (displayCurrentExp / 50000) * 100
-                    )
+                    (displayCurrentExp / 50000) * 100
 
                   return (
                     <>
@@ -281,10 +495,19 @@ const genreImages = {
                         fontWeight: 900,
                         color: '#191925',
                         letterSpacing: '-0.05em',
-                        lineHeight: 1.15
+                        lineHeight: 1.15,
+                        transformOrigin: 'center bottom',
+                        animation:
+                          titleEffect === 'titleFall'
+                            ? 'titleFall 0.3s ease-in both'
+                            : titleEffect === 'titleRise'
+                              ? 'titleRise 0.4s ease-out both'
+                              : titleEffect === 'titleGlow'
+                                ? 'titleGlow 0.45s ease-in-out both'
+                                : 'none'
                       }}>
                         {LEVEL_TITLES[
-                          Math.min(displayLevel, 100)
+                          Math.min(displayTitleLevel, 100)
                         ]}
                       </div>
 
@@ -337,7 +560,24 @@ const genreImages = {
                             flexShrink: 0, 
                             paddingRight: 8,
                             paddingLeft: 2,
+
                             lineHeight: 1.3,
+
+                            animation:
+
+                              levelEffect === 'levelOut'
+
+                                ? 'levelOut 0.25s ease-in both'
+
+                                : levelEffect === 'levelIn'
+
+                                  ? 'levelIn 0.35s ease-out both'
+
+                                  : levelEffect === 'levelGlow'
+
+                                    ? 'levelGlow 0.25s ease-in-out both'
+
+                                    : 'none',
                           }}>
                             Lv. {displayLevel}
                           </div>
@@ -381,7 +621,11 @@ const genreImages = {
                                     #00D9EF 100%
                                   )
                                 `,
-                                transition: 'width 0.8s ease'
+                                transition: expTransition
+
+                                  ? 'width 0.6s ease-out'
+
+                                  : 'none'
                               }} />
 
                             </div>

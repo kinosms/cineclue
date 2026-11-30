@@ -36,6 +36,7 @@ export default function ModeScreen(props) {
     CharAvatar,
     currentUser,
     lives,
+    hasNewLevelTitle,
     onOpenRanking
   } = props
 
@@ -180,7 +181,7 @@ async function handleModeStart(m) {
 
         flexDirection: 'column',
 
-        padding: '40px 0 0',
+        padding: '20px 0 0',
 
         boxSizing: 'border-box',
 
@@ -257,6 +258,36 @@ async function handleModeStart(m) {
         size={42}
 
       />
+
+      {hasNewLevelTitle && (
+
+        <span style={{
+
+          position: 'absolute',
+
+          top: 2,
+
+          right: 8,
+
+          width: 7,
+
+          height: 7,
+
+          borderRadius: '50%',
+
+          background: '#FF3B30',
+
+          boxShadow: '0 0 5px rgba(255,59,48,0.5)',
+
+          border: '1px solid #FFFFFF',
+
+          zIndex: 3,
+
+          pointerEvents: 'none'
+
+        }} />
+
+      )}
 
     </div>
 
