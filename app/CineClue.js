@@ -5197,7 +5197,7 @@ const goNextCastingQuiz = () => {
 
   setShowSpinner(true)
 
-    }, 300)
+    }, 500)
 
     try {
 
@@ -5429,7 +5429,10 @@ useEffect(() => {
     const nqi = qi + 1
     let nextMovie = pool[nqi]
     if (!isValidQuizData(nextMovie)) {
-      setShowSpinner(true)
+      const spinnerTimer = setTimeout(() => {
+        setShowSpinner(true)
+      }, 500)
+
       try {
         nextMovie = await recoverQuizData(nextMovie)
         if (!isValidQuizData(nextMovie)) {
@@ -5442,6 +5445,7 @@ useEffect(() => {
           )
         )
       } finally {
+        clearTimeout(spinnerTimer)
         setShowSpinner(false)
       }
     }

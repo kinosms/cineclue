@@ -385,9 +385,12 @@ useEffect(() => {
 
           )}
 
-        {/*퀴즈화면 시작시 스피너 사라짐*/}
-        {showSpinner && (
+        {/* FAIL 화면에서는 스피너 숨김 */}
+
+        {showSpinner && !(answered && fbt === 'sk') && (
+
           <CharacterSpinner fadeOut={!showSpinner} />
+
         )}
 
         {/* 헤더 영역 */}

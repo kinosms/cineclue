@@ -99,7 +99,7 @@ const menuBadgeStyle = {
 
   position: 'absolute',
 
-  right: 0,
+  right: 4,
 
   bottom: 20,
 
@@ -332,8 +332,7 @@ async function handleModeStart(m) {
 
         ...menuIconStyle,
 
-        width: 64,
-
+        width: 60, 
         transform: 'scale(1.15)'
 
       }}
