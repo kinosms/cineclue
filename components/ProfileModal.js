@@ -275,6 +275,68 @@ if (!showProfile) return null
   return (
     <>
      <style>{`
+
+     .profile-avatar-ring {
+  position: relative;
+  display: inline-flex;
+  border-radius: 50%;
+  padding: 2px;
+  zIndex: 5
+  background: #A99ACD;
+  overflow: visible;
+  box-shadow: 0 0 5px rgba(130, 100, 200, .25);
+}
+
+.profile-avatar-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 2px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 260deg,
+    #BCA4FF 300deg,
+    #FFFFFF 345deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: profileRingSpin 7s linear infinite;
+}
+
+@keyframes profileRingSpin {
+  0% {
+    transform: rotate(0deg);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  52% {
+    opacity: 1;
+  }
+  57.14% {
+    transform: rotate(360deg);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-avatar-ring::after {
+    animation: none;
+    opacity: 0;
+  }
+}
         
         @keyframes levelOut {
           from {
@@ -514,7 +576,37 @@ if (!showProfile) return null
                       {/* 캐릭터 및 닉네임 */}
                       {editable && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 7 }}>
                         <div style={{ position: 'relative' }}>
-                          <CharAvatar charId={currentUser?.charId} size={56} />
+                          <div className="profile-avatar-ring">
+
+                          <div style={{
+
+                            width: 56,
+
+                            height: 56,
+
+                            display: 'flex',
+
+                            alignItems: 'center',
+
+                            justifyContent: 'center',
+
+                            transform: 'scale(1.25)',
+
+                            overflow: 'visible'
+
+                          }}>
+
+                            <CharAvatar
+
+                              charId={currentUser?.charId}
+
+                              size={56}
+
+                            />
+
+                          </div>
+
+                        </div>
                           <button type="button" aria-label="캐릭터 변경" disabled={saving || !CHARS.length} style={{ ...pencilStyle, position: 'absolute', right: -4, bottom: -2 }} onClick={() => { playSound('click'); setCharacterIndex(Math.max(0, CHARS.findIndex(c => c.id === currentUser?.charId))); setEditor('character'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>
                         </div>
                       </div>}

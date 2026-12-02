@@ -128,7 +128,7 @@ export default function SettingsMenu(props) {
 
               fontWeight: 600,
 
-              color: '#E5E7EB',
+              color: '#374151',
 
               lineHeight: '16px',
 
