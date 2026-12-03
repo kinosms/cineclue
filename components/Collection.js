@@ -11,6 +11,7 @@ export default function Collection(props) {
     authUser,
     onClose,
     onLoadFailure,
+    networkBlocked = false,
     collectionOwnerName,
 
     supabase,
@@ -159,13 +160,13 @@ export default function Collection(props) {
       setAvailable(Number(data?.available || 0))
       setProgress(Number(data?.progress || 0))
       setPosters(prev => first ? rows : [...prev, ...rows.filter(r => !prev.some(p => p.movie_id === r.movie_id))])
+      setLoadError(false)
       setReady(true)
     } catch (error) {
       if (requestRef.current !== controller) return
       console.error('collection page', error)
       if (first) {
-        if (onLoadFailure) onLoadFailure()
-        else { setLoadError(true); setReady(true) }
+        setLoadError(true); setReady(true)
       }
       else setMoreError(true)
     } finally {
@@ -209,6 +210,12 @@ export default function Collection(props) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [ready, collectionLayout, posters.length, moreError])
+
+  useEffect(() => {
+    if (!networkBlocked && requestRef.current && (loadError || moreError)) {
+      void loadPage(requestRef.current, loadError)
+    }
+  }, [networkBlocked])
 
   function retryMore() {
     if (requestRef.current) loadPage(requestRef.current)

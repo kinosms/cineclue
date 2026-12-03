@@ -2,7 +2,7 @@
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { useState, useEffect, useRef } from 'react'
-import { saveOnce } from '../library/pendingWrites'
+import { saveOnce, restorePendingWrites } from '../library/pendingWrites'
 import NetworkOverlay from '../components/NetworkOverlay'
 import { watchNetwork, monitoredFetch, networkFailed, markNetworkFailure } from '../library/networkManager'
 import { createClient } from '@supabase/supabase-js'
@@ -392,6 +392,18 @@ async function saveLog({
 
 
 async function getProfileStats(supabase, userId) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await readProfileStats(supabase, userId) }
+    catch (error) {
+      if (!networkFailed() || attempt >= 1) throw error
+      const deadline = Date.now() + 30000
+      while (networkFailed() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 500))
+      if (networkFailed()) throw error
+    }
+  }
+}
+
+async function readProfileStats(supabase, userId) {
   const { data, error } = await safeQuery(
     supabase.rpc('cineclue_profile_stats', { p_user_id: String(userId) }),
     'load profile stats'
@@ -706,7 +718,7 @@ function NetworkErrorGhostSvg() {
 
 
 
-function NetworkErrorScreen({ onRetry, retryCount })  {
+function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
 
   const retryMessages = [
     '네트워크가 연결되면 다시 만나요',
@@ -753,6 +765,7 @@ function NetworkErrorScreen({ onRetry, retryCount })  {
       <button onClick={onRetry} className="network-error-button">
         다시 시도
       </button>
+      {onHome && <button className="network-error-button" style={{marginTop:12}} onClick={onHome}>연결 복구 후 홈으로</button>}
     </div>
   )
 }
@@ -771,12 +784,13 @@ const [hasNetworkError, setHasNetworkError] = useState(false)
 const [networkSince, setNetworkSince] = useState(null)
 const [networkLong, setNetworkLong] = useState(false)
 const networkWatcher = useRef(null)
+const homeAfterRecovery = useRef(false)
 const networkBlocked = networkSince !== null
 const [isSubmitting, setIsSubmitting] = useState(false)
 const submitLock = useRef(false)
 const clockHold = useRef(null)
 useEffect(() => {
-  const watcher = watchNetwork({url: SUPABASE_URL, key: SUPABASE_KEY, onChange: setNetworkSince})
+  const watcher = watchNetwork({url: SUPABASE_URL, key: SUPABASE_KEY, onChange: value => { setNetworkSince(value); if (value === null && homeAfterRecovery.current) { homeAfterRecovery.current = false; localStorage.removeItem("cineclue_app_snapshot"); localStorage.removeItem("cineclue_current_session"); window.location.reload() } }})
   networkWatcher.current = watcher
   return () => { watcher.dispose(); networkWatcher.current = null; setNetworkAudioPaused(false) }
 }, [])
@@ -1827,6 +1841,7 @@ function confirmLevelTitle() {
     if (!currentUser?.userId || !authUser?.id ||
         String(currentUser.userId) !== String(authUser.id)) return
     if (!isHomeProfile && screen !== 'grade' && screen !== 'result') return
+    if (networkBlocked) return
     let cancelled = false
     refreshHomeProfile(currentUser.userId).catch(error => {
       console.error('profile stats refresh failed', error)
@@ -1835,7 +1850,7 @@ function confirmLevelTitle() {
       }
     })
     return () => { cancelled = true }
-  }, [isHomeProfile, currentUser?.userId, authUser?.id, screen])
+  }, [isHomeProfile, currentUser?.userId, authUser?.id, screen, networkBlocked])
 
   const currentUserId = currentUser?.userId
   const lives = currentUser?.lives ?? 20
@@ -1881,9 +1896,8 @@ function confirmLevelTitle() {
       return
     }
 
+    if (networkBlocked) return
     let cancelled = false
-
-    setModeStats({})
 
     async function loadModeStats() {
       try {
@@ -1922,7 +1936,7 @@ function confirmLevelTitle() {
       cancelled = true
     }
 
-  }, [supabase, authUser?.id, screen])
+  }, [supabase, authUser?.id, screen, networkBlocked])
 
 
   const [ranking, setRanking] = useState([])
@@ -1949,6 +1963,9 @@ function confirmLevelTitle() {
     } finally { setRankingLoading(false) }
   }
   useEffect(() => { setRankingOrigin(null); setSharedCollection(null) }, [screen])
+  useEffect(() => {
+    if (!networkBlocked && rankingOrigin && rankingError && !rankingLoading) void openRanking(rankingOrigin)
+  }, [networkBlocked])
 
 
     async function loadRanking({ supabase } = {}) {
@@ -2313,6 +2330,8 @@ function confirmLevelTitle() {
     }
     // 3. 인증 사용자 설정
     setAuthUser(user)
+
+    await restorePendingWrites(supabase, user.id)
 
     // 4. 기존 캐릭터 데이터 조회
     const { data, error } = await supabase
@@ -6164,11 +6183,12 @@ useEffect(() => {
           loading={rankingLoading} onClose={() => setRankingOrigin(null)} /></div>
       )}
 
-      {sharedCollection && rankingOrigin && <div style={{position:'fixed',inset:0,zIndex:101,background:'#242628',display:'flex',justifyContent:'center'}}><div style={{width:'100%',maxWidth:480}}><Collection onLoadFailure={handleCollectionFailure} key={sharedCollection.user_id} authUser={authUser} supabase={supabase} collectionTargetUserId={sharedCollection.user_id} collectionOwnerName={sharedCollection.nickname} onClose={() => setSharedCollection(null)} setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped} setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders} setWatchProviders={setWatchProviders}/></div></div>}
+      {sharedCollection && rankingOrigin && <div style={{position:'fixed',inset:0,zIndex:101,background:'#242628',display:'flex',justifyContent:'center'}}><div style={{width:'100%',maxWidth:480}}><Collection networkBlocked={networkBlocked} onLoadFailure={handleCollectionFailure} key={sharedCollection.user_id} authUser={authUser} supabase={supabase} collectionTargetUserId={sharedCollection.user_id} collectionOwnerName={sharedCollection.nickname} onClose={() => setSharedCollection(null)} setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped} setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders} setWatchProviders={setWatchProviders}/></div></div>}
 
       {screen === 'collection' && (
 
         <Collection
+          networkBlocked={networkBlocked}
           onLoadFailure={handleCollectionFailure}
 
           authUser={authUser}
@@ -6392,7 +6412,7 @@ useEffect(() => {
 
     </div>
     )}
-    {networkBlocked && <NetworkOverlay>{networkLong ? <div style={{width:'100%',height:'100%',background:'#fff'}}><NetworkErrorScreen retryCount={retryCount} onRetry={async () => { if (!await networkWatcher.current?.probe()) setRetryCount(v => (v+1)%3) }} /></div> : null}</NetworkOverlay>}
+    {networkBlocked && <NetworkOverlay>{networkLong ? <div style={{width:'100%',height:'100%',background:'#fff'}}><NetworkErrorScreen retryCount={retryCount} onHome={() => { if (window.confirm("현재 라운드를 종료하고 연결 복구 후 홈으로 이동할까요?")) { homeAfterRecovery.current = true; void networkWatcher.current?.probe() } }} onRetry={async () => { if (!await networkWatcher.current?.probe()) setRetryCount(v => (v+1)%3) }} /></div> : null}</NetworkOverlay>}
     </>
 
   )
