@@ -2,6 +2,9 @@
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { useState, useEffect, useRef } from 'react'
+import { saveOnce } from '../library/pendingWrites'
+import NetworkOverlay from '../components/NetworkOverlay'
+import { watchNetwork, monitoredFetch, networkFailed, markNetworkFailure } from '../library/networkManager'
 import { createClient } from '@supabase/supabase-js'
 import FlashLetterHint from './FlashLetterHint'
 import IntroScreen from '../components/IntroScreen'
@@ -27,6 +30,7 @@ import {
   setBgmEnabled,
   setSfxEnabled, 
   pauseAudioForBackground,
+  setNetworkAudioPaused,
   getIntroAudioTasks
 } from '../library/audioManager'
 
@@ -57,6 +61,7 @@ const supabase = createClient(
   SUPABASE_URL,
   SUPABASE_KEY,
   {
+    global: { fetch: monitoredFetch },
     auth: {
       flowType: 'pkce',
       detectSessionInUrl: ENABLE_SOCIAL_LOGIN,
@@ -348,11 +353,7 @@ async function saveLog({
   const movieId = movie?.id ?? null
 
   // 1️⃣ 게임 로그 저장
-  const query = supabase
-
-      .from('game_logs')
-
-      .insert({
+  return await saveOnce(supabase, userId, log_type, {
 
         user_id: userId,
 
@@ -383,13 +384,6 @@ async function saveLog({
         game_mode: gameMode ?? null
 
       })
-
-  const wantsStats = log_type === 'play' && quizMode === 'objective' && isCorrect === true && !isSkip
-  const { data, error } = await safeQuery(
-    wantsStats ? query.select('prior_attempt_count,prior_correct_count,is_first_correct').single() : query,
-    'insert game log'
-  )
-  return wantsStats && !error ? data : null
 
 }
 
@@ -586,6 +580,7 @@ async function safeQuery(promise, label = 'query') {
     }
 
   } catch (e) {
+    if (String(e?.message || "").endsWith(" timeout")) markNetworkFailure()
     return {
       data: [],
       error: e
@@ -773,6 +768,26 @@ export default function CineClue() {
 
 const [retryCount, setRetryCount] = useState(0)
 const [hasNetworkError, setHasNetworkError] = useState(false)
+const [networkSince, setNetworkSince] = useState(null)
+const [networkLong, setNetworkLong] = useState(false)
+const networkWatcher = useRef(null)
+const networkBlocked = networkSince !== null
+const [isSubmitting, setIsSubmitting] = useState(false)
+const submitLock = useRef(false)
+const clockHold = useRef(null)
+useEffect(() => {
+  const watcher = watchNetwork({url: SUPABASE_URL, key: SUPABASE_KEY, onChange: setNetworkSince})
+  networkWatcher.current = watcher
+  return () => { watcher.dispose(); networkWatcher.current = null; setNetworkAudioPaused(false) }
+}, [])
+useEffect(() => {
+  setNetworkAudioPaused(networkBlocked)
+  setNetworkLong(false)
+  if (!networkBlocked) return
+  const timeout = setTimeout(() => setNetworkLong(true), Math.max(0, 30000 - (Date.now() - networkSince)))
+  return () => clearTimeout(timeout)
+}, [networkBlocked, networkSince])
+
 
   const infoBox = {
     background: '#fff',
@@ -2853,13 +2868,7 @@ useEffect(() => {
   if (!authUser?.id) return
   if (!currentUser?.userId) return
   const safeLives = Math.max(0, Math.min(nextLives, 20))
-  const result = await supabase
-    .from('characters')
-    .update({
-      lives: safeLives
-    })
-    .eq('auth_user_id', authUser.id)
-    .select()
+  await saveOnce(supabase, authUser.id, 'lives', { lives: safeLives })
 }
 
 
@@ -3223,7 +3232,7 @@ useEffect(() => {
         setResumeTick(v => v + 1)
         return
       }
-      if (screen === 'quiz' && questionReady && !answered && timerStartedAt) {
+      if (screen === 'quiz' && questionReady && !answered && timerStartedAt && !networkFailed() && !clockHold.current) {
         const percent = Math.min(100, (Date.now() - timerStartedAt) / (duration * 1000) * 100)
         setSkipTimerAnimation(true)
         setProgress(percent)
@@ -3261,7 +3270,7 @@ useEffect(() => {
   }, [])
 
   useEffect(() => {
-    if (!resumePending || isPausedRef.current) return
+    if (!resumePending || isPausedRef.current || networkBlocked || clockHold.current) return
     const timer = setTimeout(() => setResumeNotice(true), 200)
     return () => clearTimeout(timer)
   }, [resumePending, resumeTick])
@@ -3270,6 +3279,18 @@ useEffect(() => {
 
 
  useEffect(() => {
+  if (screen !== 'quiz' || answered || !questionReady) { clockHold.current = null; return }
+  if (networkBlocked || isSubmitting) {
+    if (!clockHold.current) clockHold.current = { qi, at: Date.now() }
+    clearInterval(timerRef.current); timerRef.current = null
+  } else if (clockHold.current) {
+    const hold = clockHold.current; clockHold.current = null
+    if (hold.qi === qi && timerStartedAt) setTimerStartedAt(timerStartedAt + Math.max(0, Date.now() - hold.at))
+  }
+}, [networkBlocked, isSubmitting, screen, qi, answered, questionReady, timerStartedAt])
+
+ useEffect(() => {
+  if (networkBlocked || isSubmitting || clockHold.current) return
   if (screen !== 'quiz') return
   if (deathMessage) return
   if (!questionReady) return
@@ -3283,7 +3304,7 @@ useEffect(() => {
     setTimerStartedAt(start)
     }
     timerRef.current = setInterval(() => {
-      if (isPausedRef.current) return
+      if (isPausedRef.current || networkFailed() || submitLock.current || clockHold.current) return
       if (isRestoring) return
       const elapsed = (Date.now() - start) / 1000
       const percent = Math.min(
@@ -3314,7 +3335,7 @@ useEffect(() => {
     resumePending,
     timerStartedAt,
     isRestoring, 
-    deathMessage
+    deathMessage, networkBlocked, isSubmitting
   ])
 
 
@@ -3326,30 +3347,12 @@ useEffect(() => {
       return
     }
     try {
-      const { data, error } = await supabase
-        .from('collections')
-        .upsert(
-          {
-            user_id: authUser.id,
-            movie_id: movie.id,
-            movie_title: movie.title,
-            movie_data: Object.fromEntries(Object.entries(movie).filter(([key]) => key !== 'roundWatchProviders')),
-            viewed_at: new Date().toISOString()
-          },
-          {
-            onConflict: 'user_id,movie_id',
-            ignoreDuplicates: true
-          }
-        )
-        .select('id')
-      if (error) {
-        console.error('collection save error', error)
-        return
-      }
-      // 신규 포스터가 저장된 경우에만 개수 증가
-      if (data?.length > 0) {
-        setPosterCount(prev => prev + data.length)
-      }
+      const data = await saveOnce(supabase, authUser.id, 'collection', {
+        movie_id: movie.id, movie_title: movie.title,
+        movie_data: Object.fromEntries(Object.entries(movie).filter(([key]) => key !== 'roundWatchProviders')),
+        viewed_at: new Date().toISOString()
+      })
+      if (data?.inserted) setPosterCount(prev => prev + data.inserted)
     } catch (err) {
       console.error('collection save error', err)
     }
@@ -3623,16 +3626,7 @@ useEffect(() => {
       const revivedLives = 10
 
       // DB에 생명 저장
-      const { error } = await supabase
-        .from('characters')
-        .update({
-          lives: revivedLives
-        })
-        .eq('auth_user_id', authUser.id)
-        .select()
-        .single()
-
-      if (error) throw error
+      await saveOnce(supabase, authUser.id, 'revive', {})
 
       // 현재 사용자 상태 복원
       setUsers(prev => prev.map(u =>
@@ -3688,17 +3682,7 @@ useEffect(() => {
 
     try {
       // DB 점수 초기화 및 생명 회복
-      const { error } = await supabase
-        .from('characters')
-        .update({
-          score: 0,
-          lives: 20
-        })
-        .eq('auth_user_id', authUser.id)
-        .select()
-        .single()
-
-      if (error) throw error
+      await saveOnce(supabase, authUser.id, 'restart', {})
 
       // 사용자 상태 초기화
       setUsers(prev => prev.map(u =>
@@ -3939,36 +3923,14 @@ async function handleShowAnswers() {
         quizMode
       })
 
-      if (!authUser) return
-      const result = await safeQuery(
-
-        supabase
-
-          .from('characters')
-
-          .update({
-
-            score: score
-
-          })
-
-          .eq('auth_user_id', userId)
-
-          .select(),
-
-        'update character total score'
-
-      )
-
       const data = await loadRanking({ supabase })
       setRanking(data)
     }
-    run()
+    run().catch(error => { console.error('result save failed', error); showAppToast('결과 저장 실패. 콘솔을 확인해 주세요.') })
   }, [screen, supabase, users, selChar, selGrade, nickname, roundStartScore, results])
 
-  const [isSubmitting, setIsSubmitting] = useState(false)
   useEffect(() => {
-    if (!resumePending || isPausedRef.current) return
+    if (!resumePending || isPausedRef.current || networkBlocked || clockHold.current) return
     if (screen === 'quiz') {
       if (loading || !questionReady || !pool?.[qi] || isSubmitting || skipLockRef.current || showSpinner) return
       if (!answered && timerStartedAt && Date.now() - timerStartedAt >= duration * 1000) {
@@ -3979,7 +3941,7 @@ async function handleShowAnswers() {
     setResumePending(false)
     setResumeNotice(false)
     setSkipTimerAnimation(false)
-  }, [resumePending, resumeTick, screen, loading, questionReady, pool, qi, answered, isSubmitting, showSpinner, timerStartedAt, duration])
+  }, [resumePending, resumeTick, screen, loading, questionReady, pool, qi, answered, isSubmitting, showSpinner, timerStartedAt, duration, networkBlocked])
 
   const [isLevelCompleted, setIsLevelCompleted] = useState(false)
   const char = CHARS.find(c => c.id === selChar)
@@ -4781,14 +4743,18 @@ const goNextCastingQuiz = () => {
 
   // ── 정답 버튼 로직 ──
   async function submit(answerValue) {
-    if (resumePending || isPausedRef.current || answered || isSubmitting) return
+    if (networkFailed() || submitLock.current || resumePending || isPausedRef.current || answered || isSubmitting) return
     if (!currentUser?.userId) return
     if (quizMode === 'subjective' && !input.trim()) return
 
+    submitLock.current = true
+    clockHold.current = { qi, at: Date.now() }
+    clearInterval(timerRef.current); timerRef.current = null
     setIsSubmitting(true)
     const m = pool[qi]
 
     if (!m) {
+      submitLock.current = false
       setIsSubmitting(false)
       return
     }
@@ -4891,25 +4857,7 @@ const goNextCastingQuiz = () => {
           quizMode,
           gameMode: selGrade
         })
-        await safeQuery(
-
-          supabase.rpc('update_genre_stats', {
-
-            p_user_id: String(currentUser.userId),
-
-            p_character_id: selChar,
-
-            p_genre: m.final_genre || '기타',
-
-            p_is_correct: true,
-
-            p_score: gained
-
-          }),
-
-          'update genre stats success'
-
-        )
+        
         setResults(r => [...r, {
           ...m,
           correct: true,
@@ -5003,18 +4951,9 @@ const goNextCastingQuiz = () => {
           log_type: 'play',
           quizMode, 
           gameMode: selGrade
-        })
+        }).catch(console.error)
 
-        safeQuery(
-          supabase.rpc('update_genre_stats', {
-            p_user_id: String(currentUser.userId),
-            p_character_id: selChar,
-            p_genre: m.final_genre || '기타',
-            p_is_correct: false,
-            p_score: 0
-          }),
-          'update genre stats fail'
-        )
+        
 
         setResults(r => [...r, {
           ...m,
@@ -5043,6 +4982,7 @@ const goNextCastingQuiz = () => {
     } finally {
 
       skipLockRef.current = false
+      submitLock.current = false
 
       setIsSubmitting(false)
       setLoading(false)
@@ -5056,6 +4996,7 @@ const goNextCastingQuiz = () => {
 
 
   async function doSkip(skipSound = false) {
+  if (networkFailed()) return
   if (screen !== 'quiz') return
   if (answered || isSubmitting) return
   if (!currentUser?.userId) return
@@ -5182,21 +5123,13 @@ if (willDie) {
     gameMode: selGrade
   }).catch(console.error)
 
-  safeQuery(
-    supabase.rpc('update_genre_stats', {
-      p_user_id: String(currentUser.userId),
-      p_character_id: selChar,
-      p_genre: genreValue,
-      p_is_correct: false,
-      p_score: 0
-    }),
-    'update genre stats skip'
-  ).catch(console.error)
+  
 
 }
 
 
   function nextH() {
+    if (networkFailed()) return
     if (resumePending || isPausedRef.current) return
     if (sh < 5) {
       setSh(v => v + 1)
@@ -5299,7 +5232,7 @@ useEffect(() => {
 
 
   async function nextQ() {
-    if (resumePending || isPausedRef.current || isSubmitting || skipLockRef.current) return
+    if (networkFailed() || submitLock.current || resumePending || isPausedRef.current || isSubmitting || skipLockRef.current) return
     inputRef.current?.blur()
 
     isPausedRef.current = false
@@ -5749,7 +5682,7 @@ useEffect(() => {
     )}
 
     {!hasNetworkError && (
-      <>
+      <div inert={networkBlocked ? "" : undefined} style={{display: "contents"}}>
       {isLoadingCharacters && screen !== 'intro' && (
         <CharacterSpinner />
       )}      
@@ -6058,7 +5991,7 @@ useEffect(() => {
 
           allMovies={allMovies}
 
-          resumePending={resumePending}
+          resumePending={resumePending || networkBlocked || isSubmitting}
           submit={submit}
 
           playClick={playClick}
@@ -6457,8 +6390,9 @@ useEffect(() => {
 
       )}
 
-    </>
+    </div>
     )}
+    {networkBlocked && <NetworkOverlay>{networkLong ? <div style={{width:'100%',height:'100%',background:'#fff'}}><NetworkErrorScreen retryCount={retryCount} onRetry={async () => { if (!await networkWatcher.current?.probe()) setRetryCount(v => (v+1)%3) }} /></div> : null}</NetworkOverlay>}
     </>
 
   )

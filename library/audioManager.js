@@ -24,332 +24,99 @@ const SOUND_MAP = {
   levelup: '/levelup.mp3',
 }
 
-const introAudioUrls = {}
-
-export function getIntroAudioTasks() {
-  return Object.entries(SOUND_MAP).filter(([name]) => name !== 'bgm').map(([name, src]) => async () => {
-    if (introAudioUrls[src]) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 12000)
-    try {
-      const response = await fetch(src, { signal: controller.signal })
-      if (!response.ok) throw new Error(`Audio ${response.status}: ${src}`)
-      const blob = await response.blob()
-      if (!blob.size) throw new Error(`Empty audio: ${src}`)
-      introAudioUrls[src] = URL.createObjectURL(blob)
-    } finally { clearTimeout(timer) }
-  })
+// Web Audio only: no HTMLAudioElement or MediaSession metadata.
+let ctx, bgm = null, generation = 0, sfxEpoch = 0
+let bgmEnabled = true, sfxEnabled = true, networkPaused = false
+const buffers = new Map(), active = new Map(), epochs = new Map()
+function context() {
+  if (typeof window === 'undefined') return null
+  const C = window.AudioContext || window.webkitAudioContext
+  if (!C) return null
+  if (!ctx) ctx = new C()
+  return ctx
 }
-
-const audioPools = {}
-const poolIndex = {}
-
-let bgmAudio = null
-let currentBgm = null
-let bgmEnabled = true
-let sfxEnabled = true
-
-function createAudio(src) {
-  const audio = new Audio(introAudioUrls[src] || src)
-  audio.preload = 'auto'
-  audio.load()
-  return audio
-}
-
-function getPool(name, count = 4) {
-  if (typeof window === 'undefined') return []
-
-  if (!SOUND_MAP[name]) return []
-
-  if (!audioPools[name]) {
-    audioPools[name] = Array.from(
-      { length: count },
-      () => createAudio(SOUND_MAP[name])
-    )
-    poolIndex[name] = 0
-  }
-
-  return audioPools[name]
-}
-
-
-export function setSfxEnabled(enabled) {
-
-  sfxEnabled = enabled
-
-}
-
-export function isBgmEnabled() {
-
-  return bgmEnabled
-
-}
-
-export function isSfxEnabled() {
-
-  return sfxEnabled
-
-}
-
-
-
-export function setBgmSpeed(rate = 1) {
-
-  if (!bgmAudio) return
-
-  bgmAudio.playbackRate = rate
-
-}
-
-
-
-export function preloadSounds() {
-
-  Object.keys(SOUND_MAP).forEach(name => {
-    if (name === 'sf_mode_bgm') return
-    getPool(name, name.includes('Bgm') ? 1 : 4)
-
-  })
-
-}
-
-export function playSound(name, volume = 0.65) {
-
-  if (typeof window === 'undefined') return
-
-  if (
-
-    name === 'wrong' &&
-
-    Capacitor.isNativePlatform() &&
-
-    localStorage.getItem('cineclue_vibration') !== 'off'
-
-  ) {
-
-    Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
-
-  }
-
-  if (!sfxEnabled) return
-
-  const pool = getPool(name, 4)
-
-  if (!pool.length) return
-
-  const index = poolIndex[name] || 0
-
-  const audio = pool[index]
-
-  poolIndex[name] = (index + 1) % pool.length
-
-  try {
-
-    audio.pause()
-
-    audio.currentTime = 0
-
-    audio.volume = volume
-
-    const p = audio.play()
-
-    if (p) {
-
-      p.catch(() => {
-
-        // iOS에서 가끔 Audio 객체가 죽는 경우 대비
-
-        delete audioPools[name]
-
-        delete poolIndex[name]
-
-        const newPool = getPool(name, 4)
-
-        const retryAudio = newPool[0]
-
-        if (!retryAudio) return
-
-        try {
-
-          retryAudio.currentTime = 0
-
-          retryAudio.volume = volume
-
-          retryAudio.play().catch(() => {})
-
-        } catch (e) {}
-
-      })
-
-    }
-
-  } catch (e) {}
-
-}
-
-export function playBgm(name = 'mainBgm', volume = 0.25) {
-
-  if (typeof window === 'undefined') return
-  if (!bgmEnabled) return
-
-  const src = SOUND_MAP[name]
-
-  if (!src) return
-
-  if (bgmAudio && currentBgm === name) {
-    bgmAudio.volume = volume
-    if (bgmAudio.paused) bgmAudio.play().catch(() => {})
-    return
-  }
-
-  // 같은 BGM이 이미 재생 중이면 그대로 유지
-
-  if (bgmAudio && currentBgm === name && !bgmAudio.paused) return
-
-  // 다른 BGM이 재생 중이면 정지
-
-  if (bgmAudio) {
-
-    bgmAudio.pause()
-
-    bgmAudio.currentTime = 0
-
-  }
-
-  bgmAudio = new Audio(introAudioUrls[src] || src)
-
-  bgmAudio.loop = true
-
-  bgmAudio.preload = 'auto'
-
-  bgmAudio.load()
-
-  bgmAudio.volume = volume
-
-  currentBgm = name
-
-  bgmAudio.play().catch(() => {})
-
-}
-
-
-export function stopBgm() {
-  if (!bgmAudio) return
-
-  try {
-    bgmAudio.pause()
-    bgmAudio.currentTime = 0
-  } catch (e) {}
-
-  bgmAudio = null
-  currentBgm = null
-}
-
-export function setBgmVolume(volume = 0.40) {
-  if (!bgmAudio) return
-  bgmAudio.volume = volume
-}
-
-
-export function setBgmEnabled(enabled) {
-
-  bgmEnabled = enabled
-
-  if (!enabled) {
-
-    stopBgm()
-
-  }
-
-}
-
-export function stopSound(name) {
-
-  if (typeof window === 'undefined') return
-
-  const pool = audioPools[name]
-
-  if (!pool?.length) return
-
-  pool.forEach(audio => {
-
-    try {
-
-      audio.pause()
-
-      audio.currentTime = 0
-
-    } catch (e) {}
-
-  })
-
-}
-
-
-export function resumeBgm(name = 'mainBgm', volume = 0.25) {
-
-  if (typeof window === 'undefined') return
-
-  if (!bgmEnabled) return
-
-  playBgm(name, volume)
-
-}
-
-
-export function resetSfxPool() {
-
-  Object.keys(audioPools).forEach(name => {
-
-    audioPools[name]?.forEach(audio => {
-
+function load(name) {
+  if (!SOUND_MAP[name]) return Promise.reject(new Error('Unknown audio'))
+  if (!buffers.has(name)) {
+    const task = (async () => {
+      const c = context(); if (!c) throw new Error('Web Audio unavailable')
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 12000)
       try {
-
-        audio.pause()
-
-        audio.removeAttribute('src')
-
-        audio.load()
-
-      } catch (e) {}
-
-    })
-
-  })
-
-  Object.keys(audioPools).forEach(name => {
-
-    delete audioPools[name]
-
-    delete poolIndex[name]
-
-  })
-
-  setTimeout(() => {
-
-    preloadSounds()
-
-  }, 50)
-
-}
-
-
-
-export function pauseBgmForVideo() {
-
-  if (bgmAudio) {
-
-    bgmAudio.pause()
-
+        const response = await fetch(SOUND_MAP[name], {signal: controller.signal})
+        if (!response.ok) throw new Error(`Audio ${response.status}`)
+        return await c.decodeAudioData(await response.arrayBuffer())
+      } finally { clearTimeout(timer) }
+    })()
+    buffers.set(name, task)
+    task.catch(() => { if (buffers.get(name) === task) buffers.delete(name) })
   }
-
+  return buffers.get(name)
 }
-
-
-
-export function pauseAudioForBackground() {
-  bgmAudio?.pause()
-  Object.values(audioPools).forEach(pool => pool.forEach(audio => {
-    try { audio.pause(); audio.currentTime = 0 } catch (e) {}
-  }))
+export function getIntroAudioTasks() { return Object.keys(SOUND_MAP).filter(n => n !== 'bgm').map(n => () => load(n)) }
+export function preloadSounds() { Object.keys(SOUND_MAP).forEach(n => load(n).catch(() => {})) }
+function unlock() { const c = context(); if (c && c.state !== 'running') c.resume().catch(() => {}); return c }
+function stopNode(node) { if (!node) return; try { node.stop() } catch {} }
+function volume(v) { return Math.max(0, Math.min(1, Number(v) || 0)) }
+export function isBgmEnabled() { return bgmEnabled }
+export function isSfxEnabled() { return sfxEnabled }
+export function setSfxEnabled(v) { sfxEnabled = !!v; if (!v) resetSfxPool() }
+export function setBgmEnabled(v) { bgmEnabled = !!v; if (!v) stopBgm() }
+export function playSound(name, vol = .65) {
+  if (typeof window === 'undefined' || networkPaused || document.hidden) return
+  if (name === 'wrong' && Capacitor.isNativePlatform() && localStorage.getItem('cineclue_vibration') !== 'off') Haptics.impact({style: ImpactStyle.Light}).catch(() => {})
+  if (!sfxEnabled) return
+  const c = unlock(); if (!c) return
+  const epoch = sfxEpoch, namedEpoch = epochs.get(name), requested = Date.now()
+  load(name).then(buffer => {
+    if (epoch !== sfxEpoch || namedEpoch !== epochs.get(name) || !sfxEnabled || networkPaused || document.hidden || c.state !== 'running' || Date.now()-requested > 1000) return
+    const source = c.createBufferSource(), gain = c.createGain()
+    source.buffer = buffer; gain.gain.value = volume(vol); source.connect(gain).connect(c.destination)
+    const set = active.get(name) || new Set(); active.set(name,set)
+    if (set.size >= 4) { const first = set.values().next().value; stopNode(first); set.delete(first) }
+    set.add(source); source.onended = () => { set.delete(source); source.disconnect(); gain.disconnect() }; source.start()
+  }).catch(console.warn)
+}
+export function stopSound(name) { epochs.set(name,(epochs.get(name)||0)+1); active.get(name)?.forEach(stopNode); active.delete(name) }
+export function resetSfxPool() { sfxEpoch++; active.forEach(set => set.forEach(stopNode)); active.clear() }
+function pauseTrack() {
+  generation++
+  if (!bgm) return
+  if (bgm.source) {
+    bgm.offset = (bgm.offset + (ctx.currentTime-bgm.started)*bgm.rate) % bgm.source.buffer.duration
+    stopNode(bgm.source); bgm.source = null
+  }
+}
+function startTrack() {
+  if (!bgm || bgm.source || !bgmEnabled || networkPaused || bgm.paused || document.hidden) return
+  const c = unlock(); if (!c) return
+  const track = bgm, token = ++generation
+  load(track.name).then(async buffer => {
+    if (c.state !== 'running') { try { await c.resume() } catch { return } }
+    if (token !== generation || track !== bgm || networkPaused || track.paused || document.hidden || !bgmEnabled || c.state !== 'running') return
+    const source = c.createBufferSource(), gain = c.createGain()
+    source.buffer = buffer; source.loop = true; source.playbackRate.value = track.rate; gain.gain.value = track.volume
+    source.connect(gain).connect(c.destination); source.onended = () => { source.disconnect(); gain.disconnect() }
+    track.source = source; track.gain = gain; track.started = c.currentTime; source.start(0,track.offset % buffer.duration)
+  }).catch(console.warn)
+}
+export function playBgm(name='mainBgm', vol=.25) {
+  if (typeof window === 'undefined' || !bgmEnabled || !SOUND_MAP[name]) return
+  if (bgm?.name !== name) { stopBgm(); bgm = {name,volume:volume(vol),rate:1,offset:0,source:null,paused:false} }
+  bgm.paused = false; setBgmVolume(vol); startTrack()
+}
+export function stopBgm() { pauseTrack(); bgm = null }
+export function setBgmVolume(v=.4) { if (bgm) { bgm.volume=volume(v); if (bgm.source) bgm.gain.gain.value=bgm.volume } }
+export function setBgmSpeed(rate=1) {
+  if (!bgm || !Number.isFinite(rate) || rate<=0) return
+  if (bgm.source) { bgm.offset=(bgm.offset+(ctx.currentTime-bgm.started)*bgm.rate)%bgm.source.buffer.duration; bgm.started=ctx.currentTime; bgm.source.playbackRate.value=rate }
+  bgm.rate=rate
+}
+export function resumeBgm(name='mainBgm',vol=.25) { playBgm(name,vol) }
+export function pauseBgmForVideo() { if (bgm) bgm.paused=true; pauseTrack() }
+export function pauseAudioForBackground() { pauseBgmForVideo(); resetSfxPool() }
+export function setNetworkAudioPaused(value) { networkPaused=!!value; if (networkPaused) { pauseTrack(); resetSfxPool() } else startTrack() }
+if (typeof window !== 'undefined') {
+  const gesture = () => { if (!networkPaused && !document.hidden) { unlock(); startTrack() } }
+  window.addEventListener('pointerdown',gesture,{passive:true}); window.addEventListener('keydown',gesture)
 }

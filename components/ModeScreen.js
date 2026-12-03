@@ -658,7 +658,7 @@ async function handleModeStart(m) {
                         position: 'absolute',
                         top: modeColumns === 3 ? 3 : 14,
                         right: modeColumns === 3 ? 3 : 14,
-                        zIndex: 20,
+                        zIndex: 1,
                         display: 'flex',
                         alignItems: 'center',
                         gap: modeColumns === 3 ? 3 : 6,
