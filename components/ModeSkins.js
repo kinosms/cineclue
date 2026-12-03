@@ -20,7 +20,7 @@ const makeSkin = (key, options = {}) => {
       nextHint: `/skins/${assetKey}/${assetKey === 'default' ? 'btn_next_hint' : 'btn'}.webp`,
       skip: `/skins/${assetKey}/${assetKey === 'default' ? 'btn_skip' : 'btn'}.webp`,
       skipFill: `/skins/${assetKey}/${assetKey === 'default' ? 'btn_skip_fill' : 'btn_fill'}.webp`,
-      nextQuiz: `/skins/${assetKey}/btn.webp`,
+      nextQuiz: `/skins/${assetKey}/${assetKey === 'romance' ? 'btn_next_quiz' : 'btn'}.webp`,
     },
     colors: {
       headerBg: '#64584a',
@@ -192,6 +192,182 @@ export const MODE_SKINS = {
     failMessageText: '#FFFFFF',
     failMessageShadow: '0 1px 4px rgba(0,0,0,1)',
 }),
+  // 로맨틱 아일랜드
+  romance: makeSkin('romance', {
+    assetKey: 'romance',
+    className: 'skin-romance',
+
+    colors: {
+      headerBg: '#79536B',
+      headerBorder: '1px solid #D8A6C0',
+      headerBlur: 'blur(8px)',
+
+      text: '#49354D',
+      point: '#FFE0A3',
+
+      // 힌트 박스
+      hintText: '#38234F',
+      hintShadow: 'none',
+      hintNumberBg: '#7950A5',
+
+      // 정답 박스
+      answerText: '#59401B',
+      answerShadow: 'none',
+
+      // 버튼
+      buttonText: '#183E65',
+      buttonShadow: 'none',
+      nextHintText: '#183E65',
+      nextHintShadow: 'none',
+      nextQuizText: '#783B18',
+      nextQuizShadow: 'none',
+
+      // 신고 및 오답
+      reportText: '#593B58',
+      reportShadow: 'none',
+      failMessageText: '#593B58',
+      failMessageShadow: 'none',
+
+      // 결과 화면
+      resultTitle: '#793C60',
+      resultName: '#49354D',
+      resultTotalScore: '#C33E69',
+      resultCardBg: '#FFF5ED',
+      resultCardBorder: '1px solid #D8A6C0',
+      resultCardGlow: '0 4px 12px rgba(100,50,80,.15)',
+      resultCardText: '#49354D',
+      resultMovieTitle: '#49354D',
+      resultFailText: '#998C95',
+      resultScoreText: '#C33E69',
+      resultScoreFail: '#998C95',
+      resultButtonText: '#49354D',
+      rankingButtonText: '#49354D',
+
+      // 영화 상세 정보
+      movieInfoBg: 'rgba(255,245,237,.97)',
+      movieInfoBorder: '1px solid #D8A6C0',
+      movieInfoGlow: '0 4px 12px rgba(100,50,80,.15)',
+      movieInfoText: '#49354D',
+    },
+  }),
+
+    // 액션 클럽
+  action: makeSkin('action', {
+    assetKey: 'action',
+    className: 'skin-action',
+
+    colors: {
+      headerBg: '#302B24',
+      headerBorder: '1px solid #796044',
+      headerBlur: 'none',
+
+      text: '#F5E8D0',
+      point: '#FFC247',
+
+      // 힌트 박스
+      hintText: '#100D09',
+      hintShadow: '0 1px 1px rgba(255,235,190,.5)',
+      hintNumberBg: '#69452C',
+
+      // 정답 박스
+      answerText: '#38230F',
+      answerShadow: 'none',
+
+      // 기능 버튼
+      buttonText: '#252525',
+      buttonShadow: 'none',
+      nextHintText: '#252525',
+      nextHintShadow: 'none',
+      nextQuizText: '#252525',
+      nextQuizShadow: 'none',
+
+      // 신고 및 오답
+      reportText: '#FFF0D5',
+      reportShadow: '0 1px 3px rgba(0,0,0,.8)',
+      failMessageText: '#FFF0D5',
+      failMessageShadow: 'none',
+
+      // 결과 화면
+      resultTitle: '#FFC247',
+      resultName: '#FFF0D5',
+      resultTotalScore: '#FFB52E',
+      resultCardBg: '#302B24',
+      resultCardBorder: '1px solid #796044',
+      resultCardGlow: '0 4px 12px rgba(0,0,0,.25)',
+      resultCardText: '#F5E8D0',
+      resultMovieTitle: '#F5E8D0',
+      resultFailText: '#A89B89',
+      resultScoreText: '#FFC247',
+      resultScoreFail: '#A89B89',
+      resultButtonText: '#252525',
+      rankingButtonText: '#252525',
+
+      // 영화 상세 정보
+      movieInfoBg: 'rgba(40,34,27,.96)',
+      movieInfoBorder: '1px solid #796044',
+      movieInfoGlow: '0 4px 12px rgba(0,0,0,.25)',
+      movieInfoText: '#F5E8D0',
+    },
+  }),
+
+    // 코미디 중독
+  comedy: makeSkin('comedy', {
+    assetKey: 'comedy',
+    className: 'skin-comedy',
+
+    colors: {
+      headerBg: '#59143F',
+      headerBorder: '1px solid #D97732',
+      headerBlur: 'none',
+
+      text: '#FFF5D6',
+      point: '#FFDF55',
+
+      // 힌트 박스
+      hintText: '#32152B',
+      hintShadow: 'none',
+      hintNumberBg: '#A32168',
+
+      // 정답 박스
+      answerText: '#32152B',
+      answerShadow: 'none',
+
+      // 기능 버튼
+      buttonText: '#32152B',
+      buttonShadow: 'none',
+      nextHintText: '#32152B',
+      nextHintShadow: 'none',
+      nextQuizText: '#32152B',
+      nextQuizShadow: 'none',
+
+      // 신고 및 오답
+      reportText: '#FFFFFF',
+      reportShadow: '0 1px 3px rgba(0,0,0,.5)',
+      failMessageText: '#FFF5D6',
+      failMessageShadow: 'none',
+
+      // 결과 화면
+      resultTitle: '#FFDF55',
+      resultName: '#FFFFFF',
+      resultTotalScore: '#FFDF55',
+      resultCardBg: '#FFF2D6',
+      resultCardBorder: '1px solid #E9A044',
+      resultCardGlow: '0 4px 12px rgba(0,0,0,.2)',
+      resultCardText: '#32152B',
+      resultMovieTitle: '#32152B',
+      resultFailText: '#A89B89',
+      resultScoreText: '#A32168',
+      resultScoreFail: '#A89B89',
+      resultButtonText: '#32152B',
+      rankingButtonText: '#32152B',
+
+      // 영화 상세 정보
+      movieInfoBg: 'rgba(255,242,214,.97)',
+      movieInfoBorder: '1px solid #E9A044',
+      movieInfoGlow: '0 4px 12px rgba(0,0,0,.2)',
+      movieInfoText: '#32152B',
+    },
+  }),
 
   horror: makeSkin('horror', {
     className: 'skin-horror',

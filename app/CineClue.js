@@ -41,8 +41,10 @@ import {
   RewardAdPluginEvents
 } from '@capacitor-community/admob'
 
-const REWARD_AD_ID = 'ca-app-pub-9833499589161859/2594869167'
-const REWARD_LIFE_AD_ID = 'ca-app-pub-9833499589161859/2950092381'
+//const REWARD_AD_ID = 'ca-app-pub-9833499589161859/2594869167'
+//const REWARD_LIFE_AD_ID = 'ca-app-pub-9833499589161859/2950092381'
+const REWARD_AD_ID = 'ca-app-pub-9833499589161859/2415476895'
+const REWARD_LIFE_AD_ID = 'ca-app-pub-9833499589161859/5159566446'
 
 // SNS 로그인 기능 활성화 여부
 
@@ -334,7 +336,8 @@ async function saveLog({
   nickname,
   genre,
   log_type = 'play',
-  quizMode
+  quizMode, 
+  gameMode
 }) {
 
   if (!supabase) {
@@ -375,7 +378,9 @@ async function saveLog({
 
         log_type: log_type,
 
-        mode: quizMode
+        mode: quizMode, 
+
+        game_mode: gameMode ?? null
 
       })
 
@@ -831,6 +836,9 @@ const [hasNetworkError, setHasNetworkError] = useState(false)
     { key: '1990s', label: '1990년대', type: 'era', image: '/mode/90s.webp' },
     { key: 'old', label: 'CLASSIC MOVIES', type: 'era', image: '/mode/old.webp' },
     { key: 'all', label: 'ALL MOVIES', type: 'era', image: '/mode/all.webp' },
+    { key: 'action', label: '액션 클럽', type: 'theme', image: '/mode/action.webp' },
+    { key: 'romance', label: '로맨틱 아일랜드', type: 'theme', image: '/mode/romance.webp' },
+    { key: 'comedy', label: '코메디 중독', type: 'theme', image: '/mode/comedy.webp' },
     { key: 'horror', label: '호러파티', type: 'theme', image: '/mode/horror.webp' },
     { key: 'hk', label: '아시아영화 매니아', type: 'theme', image: '/mode/hk.webp' },
     { key: 'sf', label: 'SF환상특급', type: 'theme', image: '/mode/sf.webp' },
@@ -846,6 +854,9 @@ const [hasNetworkError, setHasNetworkError] = useState(false)
     '/mode/90s.webp',
     '/mode/old.webp',
     '/mode/all.webp',
+    '/mode/romance.webp',
+    '/mode/action.webp',
+    '/mode/comedy.webp',
     '/mode/horror.webp',
     '/mode/hk.webp',
     '/mode/sf.webp',
@@ -1841,6 +1852,64 @@ function confirmLevelTitle() {
     } catch (e) { showAppToast('공유 설정 저장 실패') }
     finally { setSharingBusy(false) }
   }
+
+  // 게임 모드별 플레이 통계
+  const [modeStats, setModeStats] = useState({})
+  useEffect(() => {
+    if (!supabase || !authUser?.id) {
+      setModeStats({})
+      return
+    }
+
+    if (screen !== 'grade') {
+      setModeStats({})
+      return
+    }
+
+    let cancelled = false
+
+    setModeStats({})
+
+    async function loadModeStats() {
+      try {
+        const { data, error } = await supabase.rpc(
+          'cineclue_mode_stats'
+        )
+
+        if (error) throw error
+        if (cancelled) return
+
+        const stats = Object.fromEntries(
+          (data || []).map(row => [
+            row.game_mode,
+            {
+              totalMovies: Number(row.total_movies),
+              playedMovies: Number(row.played_movies),
+              correctMovies: Number(row.correct_movies),
+              accuracy: Number(row.accuracy),
+              progress: Number(row.progress)
+            }
+          ])
+        )
+
+        setModeStats(stats)
+
+        console.log('Mode stats:', stats)
+
+      } catch (error) {
+        console.error('Mode stats load failed:', error)
+      }
+    }
+
+    loadModeStats()
+
+    return () => {
+      cancelled = true
+    }
+
+  }, [supabase, authUser?.id, screen])
+
+
   const [ranking, setRanking] = useState([])
   const [rankingOrigin, setRankingOrigin] = useState(null)
   const [rankingLoading, setRankingLoading] = useState(false)
@@ -2868,7 +2937,7 @@ useEffect(() => {
       '/icons/ranking.webp', '/icons/settings.webp', ...MODE_IMAGES]
     const skinImages = Object.values(MODE_SKINS).flatMap(s => [
       s.background, s.failStamp, ...(s.hints || []),
-      ...(['horror', 'sf', 'kr', 'anime', 'hk', 'thriller'].includes(s.key)
+      ...(['horror', 'sf', 'kr', 'anime', 'hk', 'thriller', 'action', 'romance', 'comedy'].includes(s.key)
         ? [...(s.answers || []), s.answerSelected, s.buttons.common, s.buttons.skipFill]
         : [s.buttons.common])
     ]).filter(Boolean)
@@ -4073,6 +4142,9 @@ useEffect(() => {
     if (g === 'kr') query = query.ilike('country', '%한국%')
     if (g === 'anime') query = query.ilike('genre', '%애니%')
     if (g === 'thriller') query = query.ilike('genre', '%스릴러%')
+    if (g === 'romance') query = query.eq('final_genre', '로맨스')
+    if (g === 'action') query = query.ilike('final_genre', '%액션%')
+    if (g === 'comedy') query = query.ilike('final_genre', '%코미디%')
   }
 
   const from = Math.floor(Math.random() * 500)
@@ -4816,7 +4888,8 @@ const goNextCastingQuiz = () => {
           userInput: inputValue?.trim() || null,
           genre: m.final_genre || null,
           log_type: 'play',
-          quizMode
+          quizMode,
+          gameMode: selGrade
         })
         await safeQuery(
 
@@ -4928,7 +5001,8 @@ const goNextCastingQuiz = () => {
           userInput: inputValue?.trim() || null,
           genre: m.final_genre || null,
           log_type: 'play',
-          quizMode
+          quizMode, 
+          gameMode: selGrade
         })
 
         safeQuery(
@@ -5104,7 +5178,8 @@ if (willDie) {
     nickname: currentUser.nickname,
     genre: m?.final_genre || null,
     log_type: 'play',
-    quizMode
+    quizMode, 
+    gameMode: selGrade
   }).catch(console.error)
 
   safeQuery(
@@ -5842,6 +5917,7 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          modeStats={modeStats}
           collectionSharing={collectionSharing}
           sharingBusy={sharingBusy}
           changeCollectionSharing={changeCollectionSharing}

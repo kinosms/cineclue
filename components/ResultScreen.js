@@ -76,9 +76,23 @@ export default function ResultScreen(props) {
   const skin = getModeSkin(selGrade)
   const isPeriodSkin = ['1990s', '2000s', '2010s', '2020s', 'old', 'all'].includes(skin.key)
   const hasCustomBackground = skin.key !== 'default'
+  const isRomance = selGrade === 'romance'
+  const isAction = selGrade === 'action'
+  const isComedy = selGrade === 'comedy'
+
   const isDefaultSkin = ![
-    'sf', 'kr', 'anime', 'thriller', 'hk', 'horror'
+    'sf', 'kr', 'anime', 'thriller', 'hk', 'horror', 'romance', 'action', 'comedy'
   ].includes(selGrade)
+
+  const romanceButtonStyle = (isRomance || isAction || isComedy) ? {
+    background: `url(${skin.buttons.common}) center / 100% 100% no-repeat`,
+    backgroundColor: 'transparent',
+    border: 'none',
+    borderRadius: 0,
+    boxShadow: 'none',
+    color: skin.colors.resultButtonText,
+    textShadow: 'none',
+  } : {}
   const rankingSkin = {
 
   panelBg: isSciFi
@@ -567,7 +581,11 @@ const sortedRanking = [...patchedRanking].sort(
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                 padding: '7px 12px', borderRadius: 20, border: '1.5px solid #E8B95D',
                 background: '#30251B', color: '#FFF8E9', fontSize: '0.8rem', fontWeight: 800,
-                lineHeight: 'normal', cursor: 'pointer', boxShadow: '0 3px 6px rgba(0,0,0,.3)', whiteSpace: 'nowrap' }}>
+                lineHeight: 'normal',
+                cursor: 'pointer',
+                boxShadow: '0 3px 6px rgba(0,0,0,.3)',
+                whiteSpace: 'nowrap'
+                }}>
               정답 보기
               <span style={{ background: '#FFD15C', color: '#21170D', borderRadius: 4,
                 padding: '1px 5px', fontSize: '0.75rem', fontWeight: 900, lineHeight: 1 }}>AD</span>
@@ -951,7 +969,8 @@ const sortedRanking = [...patchedRanking].sort(
 
                     : 'none',
 
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  ...romanceButtonStyle
                 }}
                 onClick={() => {
                   playSound('click')
@@ -1002,6 +1021,7 @@ const sortedRanking = [...patchedRanking].sort(
                 border: (isSciFi || isKorea || selGrade === 'anime' || selGrade === 'thriller' || selGrade === 'hk')
                   ? 'none'
                   : '1.5px solid #e8e4dd',
+                ...romanceButtonStyle
               }}
               onClick={() => {
                 playSound('click')

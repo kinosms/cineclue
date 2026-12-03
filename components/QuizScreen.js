@@ -98,6 +98,9 @@ const isKorea = selGrade === 'kr'
 const isAnimation = selGrade === 'anime'
 const isAsia = selGrade === 'hk'
 const isMystery = selGrade === 'thriller'
+const isRomance = selGrade === 'romance'
+const isAction = selGrade === 'action'
+const isComedy = selGrade === 'comedy'
 
 const movieInfoTextColor = (isSciFi || isKorea)
   ? skin.colors.movieInfoText
@@ -110,8 +113,10 @@ const isSpecialSkin =
   isKorea ||
   isAnimation ||
   isAsia ||
-  isMystery
-
+  isMystery ||
+  isRomance ||
+  isAction ||
+  isComedy
 
 useEffect(() => {
   if (!skin) return
@@ -127,7 +132,9 @@ useEffect(() => {
     ...(skin.hints || []),
     ...(isSpecialSkin ? (skin.answers || []) : []),
 
-    ...(isSpecialSkin ? [skin.answerSelected, skin.buttons.common, skin.buttons.skipFill] : [skin.buttons.common]),
+    ...(isSpecialSkin
+  ? [skin.answerSelected, skin.buttons.common, skin.buttons.skipFill, skin.buttons.nextQuiz]
+  : [skin.buttons.common]),
   ].filter(Boolean)
 
   preloadImages([...new Set(images)])
@@ -926,16 +933,44 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                   animation: 'hintSlideDown 0.9s ease'
                 }}>
                 <div style={{
-                  borderRadius: 13,
+                  borderRadius: isComedy ? 0 : 13,
                   border: 'none',
                   background: `url(${skin.hints[isSpecialSkin ? 0 : i % skin.hints.length]}) center / 100% 100% no-repeat`,
-                  padding: isHorrorParty ? '17px 18px' : '13px 15px',
+                  padding: isComedy
+
+                    ? '14px 15px'
+
+                    : isHorrorParty
+
+                      ? '17px 18px'
+
+                      : '13px 15px',
+
+                  minHeight: isComedy ? 72 : undefined,
+
+                  boxSizing: 'border-box',
+
+                  display: isComedy ? 'flex' : undefined,
+
+                  alignItems: isComedy ? 'center' : undefined,
                   marginBottom: 8,
                   color: skin.colors.hintText,
                   textShadow: skin.colors.hintShadow,
-                  boxShadow: '0 10px 24px rgba(0,0,0,.35)'
+                  boxShadow: isComedy
+                    ? 'none'
+                    : '0 10px 24px rgba(0,0,0,.35)'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{
+
+                    display: 'flex',
+
+                    alignItems: 'center',
+
+                    gap: 8,
+
+                    width: '100%'
+
+                  }}>
                     <span style={{
                       width: 28,
                       height: 28,
@@ -943,7 +978,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                       background: skin.colors.hintNumberBg,
                       color: '#fff',
                       fontSize: '0.65rem',
-                      fontWeight: 800,
+                      fontWeight: isAction ? 800 : 500,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -994,19 +1029,23 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                   <div style={{
                     fontSize: '0.8rem',
                     fontWeight: 500,
-                    color: (isPeriodSkin || isAnimation || isAsia || isMystery)
-                      ? skin.colors.failMessageText
-                      : isKorea || isSciFi
-                        ? '#FFFFFF'
-                        : isHorrorParty
-                          ? '#f83c3c'
-                          : '#311a1a',
+                    color: (isAction || isComedy)
+                      ? '#FFF0D5'
+                      : (isPeriodSkin || isAnimation || isAsia || isMystery)
+                        ? skin.colors.failMessageText
+                        : isKorea || isSciFi
+                          ? '#FFFFFF'
+                          : isHorrorParty
+                            ? '#f83c3c'
+                            : '#311a1a',
 
-                    textShadow: (isPeriodSkin || isAnimation || isAsia || isMystery)
-                      ? skin.colors.failMessageShadow
-                      : (isSciFi || isHorrorParty || isKorea)
-                        ? '0 2px 5px rgba(0,0,0,.95)'
-                        : 'none',
+                    textShadow: (isAction || isComedy)
+                      ? '0 1px 3px rgba(0,0,0,.8)'
+                      : (isPeriodSkin || isAnimation || isAsia || isMystery)
+                        ? skin.colors.failMessageShadow
+                        : (isSciFi || isHorrorParty || isKorea)
+                          ? '0 2px 5px rgba(0,0,0,.95)'
+                          : 'none',
                   }}>
                     {wrongDifficultyMessage[0]}<span style={{
                       color: '#FFD700', fontWeight: 800,
@@ -1135,18 +1174,21 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                         alignItems: 'center',
                         justifyContent: 'center',
                         zIndex: 2,
-                        color: !isSpecialSkin
-                          ? '#FFF5E8'
-                          : isAnimation
-
-                            ? (progress >= 45 ? '#FFFFFF' : '#303846')
-                            : isSciFi
-                              ? '#FFFFFF'
-                              : isHorrorParty
-                                ? (progress >= 45 ? '#fff' : '#7a0d0d')
-                                : (isAsia || isMystery)
-                                  ? skin.colors.buttonText
-                                  : (progress >= 45 ? '#fff' : '#1a1814'),
+                        color: isComedy
+                          ? '#000000'
+                          : isAction
+                            ? (progress >= 45 ? '#FFFFFF' : skin.colors.buttonText)
+                          : !isSpecialSkin
+                            ? '#FFF5E8'
+                            : isAnimation
+                              ? (progress >= 45 ? '#FFFFFF' : '#303846')
+                              : isSciFi
+                                ? '#FFFFFF'
+                                : isHorrorParty
+                                  ? (progress >= 45 ? '#fff' : '#7a0d0d')
+                                  : (isAsia || isMystery)
+                                    ? skin.colors.buttonText
+                                    : (progress >= 45 ? '#fff' : '#1a1814'),
                         textShadow: !isSpecialSkin
                           ? '0 1px 3px rgba(0,0,0,.95)'
                           : isSciFi
@@ -1414,7 +1456,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                           height: 46,
                           borderRadius: 11,
 
-                          background: isHorrorParty || isSciFi || isKorea || isAnimation || isAsia
+                          background: isHorrorParty || isSciFi || isKorea || isAnimation || isAsia || isAction
                             ? `url(${skin.buttons.common}) center / 100% 100% no-repeat`
                             : isMystery
                               ? '#66503A'
@@ -2029,9 +2071,10 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                     style={{
                       width: '100%',
                       height: 60,
-                      borderRadius: 14,
+                      aspectRatio: isComedy ? '315 / 93' : undefined,
+                      borderRadius: (isRomance || isAction || isComedy) ? 0 : 14,
                       border: isHorrorParty ? 'none' : 'none',
-                      background: `url(${skin.buttons.common}) center / 100% 100% no-repeat`,
+                      background: `url(${skin.buttons.nextQuiz}) center / 100% 100% no-repeat`,
                       color: isMystery
                         ? skin.colors.nextQuizText
                         : isHorrorParty
@@ -2047,7 +2090,9 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                           : 'none',
                       fontWeight: 800,
                       fontSize: '0.9rem',
-                      boxShadow: 'none',
+                      boxShadow: (isRomance || isAction || isComedy)
+                        ? 'none'
+                        : 'inset 0 2px 2px rgba(255,255,255,.22), 0 6px 16px rgba(0,0,0,.55)',
                       overflow: 'hidden'
                     }}
                   >
@@ -2088,10 +2133,14 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                   }}
                     style={{
                       width: '100%',
-                      height: 54,
-                      borderRadius: 14,
-                      border: isHorrorParty ? 'none' : 'none',
-                      background: `url(${skin.buttons.common}) center / 100% 100% no-repeat`,
+                      height: 60,
+                      aspectRatio: isComedy ? '315 / 93' : undefined,
+                      borderRadius: (isRomance || isAction || isComedy) ? 0 : 14,
+                      border: 'none',
+                      background: isComedy
+                        ? `url(${skin.buttons.nextQuiz}) center / contain no-repeat`
+                        : `url(${skin.buttons.nextQuiz}) center / 100% 100% no-repeat`,
+                      backgroundColor: 'transparent',
                       color: isMystery
                         ? skin.colors.nextQuizText
                         : isHorrorParty
@@ -2107,7 +2156,9 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                           : 'none',
                       fontWeight: 800,
                       fontSize: '1rem',
-                      boxShadow: 'inset 0 2px 2px rgba(255,255,255,.22), 0 6px 16px rgba(0,0,0,.55)',
+                      boxShadow: (isRomance || isAction || isComedy)
+                        ? 'none'
+                        : 'inset 0 2px 2px rgba(255,255,255,.22), 0 6px 16px rgba(0,0,0,.55)',
                       cursor: 'pointer',
                       overflow: 'hidden'
                     }}

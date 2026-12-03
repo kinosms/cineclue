@@ -7,6 +7,7 @@ import ModeEffects from './ModeEffects'
 export default function ModeScreen(props) {
 
   const {
+    modeStats = {},
     collectionSharing, sharingBusy, changeCollectionSharing,
     setQuizMode,
     quizMode,
@@ -598,6 +599,7 @@ async function handleModeStart(m) {
 
               {[...THEME_MODES, ...ERA_MODES].map(m => {
                 const locked = isGuestLocked(m)
+                const stats = modeStats[m.key]
 
                 return (
                   <button
@@ -646,12 +648,55 @@ async function handleModeStart(m) {
                       }}
                     />
                     <ModeEffects
-
                       modeKey={m.key}
-
                       active={screen === 'grade'}
+                  />
 
-                    />
+                  {/* 모드별 플레이 통계 */}
+                  {stats?.playedMovies > 0 && (
+                      <div style={{
+                        position: 'absolute',
+                        top: modeColumns === 3 ? 3 : 14,
+                        right: modeColumns === 3 ? 3 : 14,
+                        zIndex: 20,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: modeColumns === 3 ? 3 : 6,
+                        padding: modeColumns === 3 ? '2px 5px' : '4px 9px',
+                        borderRadius: 999,
+                        background: 'rgba(0,0,0,0.75)',
+                        border: '1px solid rgba(255,255,255,0.18)',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.3)',
+                        fontSize: modeColumns === 3 ? 8 : 14,
+                        fontWeight: 700,
+                        lineHeight: 1.2,
+                        whiteSpace: 'nowrap',
+                        pointerEvents: 'none'
+                    }}>
+                          <span style={{
+                              color: '#FFFFFF'
+                          }}>
+                              {stats.playedMovies.toLocaleString()}편
+                          </span>
+
+                          <span style={{
+
+                            width: 1,
+
+                            height: modeColumns === 3 ? 7 : 12,
+
+                            background: 'rgba(255,255,255,0.35)'
+
+                        }} />
+
+                          <span style={{
+                              color: '#FFD166'
+                          }}>
+                              {stats.progress.toFixed(1)}%
+                          </span>
+                      </div>
+                  )}
+
                   </button>
                 )
               })}

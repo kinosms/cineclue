@@ -61,6 +61,22 @@ export default function Collection(props) {
   const [posters, setPosters] = useState([])
   const [collectionLayout, setCollectionLayout] = useState('stack')
   const [sortType, setSortType] = useState('recent')
+  const [genreFilter, setGenreFilter] = useState('all')
+  const [available, setAvailable] = useState(0)
+  const [progress, setProgress] = useState(0)
+
+  const GENRES = [
+  { key: 'all', label: '전체' },
+  { key: '드라마', label: '드라마' },
+  { key: '액션', label: '액션' },
+  { key: '코미디', label: '코미디' },
+  { key: '로맨스', label: '로맨스' },
+  { key: '공포', label: '공포' },
+  { key: 'SF', label: 'SF' },
+  { key: '판타지', label: '판타지' },
+  { key: '애니', label: '애니' },
+  { key: '스릴러', label: '스릴러' }
+]
   
 
   const PAGE = 30
@@ -118,10 +134,16 @@ export default function Collection(props) {
     })
     try {
       if (!targetUserId) { setReady(true); return }
-      const { data, error } = await Promise.race([supabase.rpc('cineclue_collection_page', {
-        target_id: String(targetUserId), sort_mode: sortType,
-        page_offset: offsetRef.current, page_size: PAGE
-      }).abortSignal(signal), deadline])
+      const { data, error } = await Promise.race([
+        supabase.rpc('cineclue_collection_page_v2', {
+          target_id: String(targetUserId),
+          sort_mode: sortType,
+          page_offset: offsetRef.current,
+          page_size: PAGE,
+          genre_filter: genreFilter
+        }).abortSignal(signal),
+        deadline
+      ])
       clearTimeout(timeout)
       if (error) throw error
       if (requestRef.current !== controller) return
@@ -134,6 +156,8 @@ export default function Collection(props) {
       totalRef.current = Number(data?.total || 0)
       if (!rows.length) totalRef.current = offsetRef.current
       setTotal(Number(data?.total || 0))
+      setAvailable(Number(data?.available || 0))
+      setProgress(Number(data?.progress || 0))
       setPosters(prev => first ? rows : [...prev, ...rows.filter(r => !prev.some(p => p.movie_id === r.movie_id))])
       setReady(true)
     } catch (error) {
@@ -161,10 +185,12 @@ export default function Collection(props) {
     busyRef.current = false
     offsetRef.current = totalRef.current = 0
     setTotal(0); setPosters([]); setReady(false); setLoadError(false)
+    setAvailable(0)
+    setProgress(0)
     setViewport(v => ({ ...v, pos: 0 }))
     loadPage(controller, true)
     return () => { requestRef.current?.abort(); requestRef.current = null }
-  }, [supabase, authUser?.id, targetUserId, sortType, retry])
+  }, [supabase, authUser?.id, targetUserId, sortType, genreFilter, retry])
 
   function updateViewport() {
     const el = scrollRef.current
@@ -230,7 +256,7 @@ export default function Collection(props) {
   const stack = collectionLayout === 'stack'
   const rowHeight = Math.max(1, (viewport.width - 34) / 3 * 1.5 + 3)
   const start = stack ? Math.max(0, Math.floor(viewport.pos / 130) - 5)
-    : Math.max(0, Math.floor((viewport.pos - 26) / rowHeight) - 3) * 3
+    : Math.max(0, Math.floor((viewport.pos - 6) / rowHeight) - 3) * 3
   const end = Math.min(posters.length, stack
     ? Math.ceil((viewport.pos + viewport.width) / 130) + 6
     : (Math.ceil((viewport.pos + viewport.height) / rowHeight) + 4) * 3)
@@ -299,7 +325,9 @@ export default function Collection(props) {
 
         style={{
 
-          padding: '34px 28px 10px',
+          padding: '28px 28px 0',
+
+          flexShrink: 0,
 
           zIndex: 10
 
@@ -395,13 +423,13 @@ export default function Collection(props) {
 
           style={{
 
-            fontSize: 34,
+            fontSize: 28,
 
             fontWeight: 900,
 
             lineHeight: 1.05,
 
-            marginBottom: 7,
+            marginBottom: 4,
 
             color: '#FFF5E8',
 
@@ -415,32 +443,129 @@ export default function Collection(props) {
 
         </div>
 
+        {/* 포스터 수집 현황 */}
+        <div style={{
+          marginTop: 10,
+          marginBottom: 16
+        }}>
+
+          <div style={{
+            fontSize: 12,
+            color: 'rgba(255,255,255,0.65)',
+            marginBottom: 6
+          }}>
+            {genreFilter === 'all'
+              ? '전체 수집 현황'
+              : `${genreFilter} 수집 현황`}
+          </div>
+
+          <div style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            justifyContent: 'space-between'
+          }}>
+
+            <div>
+              <span style={{
+                fontSize: 24,
+                fontWeight: 900,
+                color: '#D4B477'
+              }}>
+                {total.toLocaleString()}
+              </span>
+
+              <span style={{
+                marginLeft: 5,
+                fontSize: 12,
+                color: 'rgba(255,255,255,0.55)'
+              }}>
+                / {available.toLocaleString()}편
+              </span>
+            </div>
+
+            <span style={{
+              fontSize: 18,
+              fontWeight: 800,
+              color: '#D4B477'
+            }}>
+              {progress.toFixed(1)}%
+            </span>
+
+          </div>
+
+          {/* 프로그레스 바 */}
+          <div style={{
+            height: 4,
+            marginTop: 6,
+            borderRadius: 999,
+            background: 'rgba(255,255,255,0.12)',
+            overflow: 'hidden'
+          }}>
+            <div style={{
+              width: `${Math.min(100, Math.max(0, progress))}%`,
+              height: '100%',
+              borderRadius: 999,
+              background: 'linear-gradient(90deg, #A9874B, #E5CBA6)',
+              transition: 'width 0.4s ease'
+            }} />
+          </div>
+
+        </div>
+
+        {/* 장르 필터 */}
+        <div style={{
+          display: 'flex',
+          gap: 5,
+          overflowX: 'auto',
+          scrollbarWidth: 'none',
+          WebkitOverflowScrolling: 'touch',
+          paddingBottom: 3,
+          marginBottom: 0
+        }}>
+          {GENRES.map(g => (
+            <button
+              key={g.key}
+              aria-pressed={genreFilter === g.key}
+              onClick={() => {
+                if (genreFilter === g.key) return
+                playSound('click')
+                setGenreFilter(g.key)
+              }}
+              style={{
+                flexShrink: 0,
+                padding: '4px 11px',
+                borderRadius: 999,
+                border: genreFilter === g.key
+                  ? '1px solid #D4B477'
+                  : '1px solid rgba(255,255,255,0.2)',
+                background: genreFilter === g.key
+                  ? '#D4B477'
+                  : 'rgba(255,255,255,0.06)',
+                color: genreFilter === g.key
+                  ? '#211913'
+                  : 'rgba(255,255,255,0.8)',
+                fontSize: 11,
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                cursor: 'pointer'
+              }}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+
         <div style={{
 
           display: 'flex',
 
           alignItems: 'center',
 
-          justifyContent: 'space-between'
+          justifyContent: 'flex-end'
 
         }}>
 
-          {/* LEFT */}
-          <div
-
-            style={{
-
-              fontSize: 15,
-
-              color: 'rgba(255,255,255,0.8)'
-
-            }}
-
-          >
-
-            {total.toLocaleString()} archived movies
-
-          </div>
+          
 
           {/* RIGHT CONTROLS */}
           <div
@@ -551,14 +676,6 @@ export default function Collection(props) {
           </div>
 
         </div>
-
-        {/* divider */}
-        <div style={{
-          marginTop: 10,
-          height: 1,
-          width: '100%',
-          background: 'rgba(255,255,255,0.18)'
-        }} />
 
       </div>
 
@@ -683,7 +800,7 @@ export default function Collection(props) {
 
             alignItems: 'flex-start',
 
-            paddingTop: 50,
+            paddingTop: 30,
 
             overflowX: 'auto',
 
@@ -867,7 +984,7 @@ export default function Collection(props) {
           style={{
             flex: 1,
             overflowY: 'auto',
-            padding: '26px 14px 40px'
+            padding: '6px 14px 40px'
           }}
         >
 

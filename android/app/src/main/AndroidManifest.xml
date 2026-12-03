@@ -11,7 +11,8 @@
 
     <meta-data
         android:name="com.google.android.gms.ads.APPLICATION_ID"
-        android:value="ca-app-pub-9833499589161859~4099522522"/>
+        android:value="ca-app-pub-9833499589161859~4490674576"/>
+        
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
