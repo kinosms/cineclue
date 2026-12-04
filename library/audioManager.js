@@ -44,9 +44,18 @@ function load(name) {
       const timer = setTimeout(() => controller.abort(), 12000)
       try {
         const response = await fetch(SOUND_MAP[name], {signal: controller.signal})
-        if (!response.ok) throw new Error(`Audio ${response.status}`)
-        return await c.decodeAudioData(await response.arrayBuffer())
-      } finally { clearTimeout(timer) }
+        // iOS 로컬 오디오 파일 응답 처리
+        const isIOSLocalResponse =
+          Capacitor.getPlatform() === 'ios' && response.status === 0
+        if (!response.ok && !isIOSLocalResponse) {
+          throw new Error(`Audio ${response.status}`)
+        }
+        const data = await response.arrayBuffer()
+        if (data.byteLength === 0) throw new Error('Empty audio data')
+        return await c.decodeAudioData(data)
+      } finally {
+        clearTimeout(timer)
+      }
     })()
     buffers.set(name, task)
     task.catch(() => { if (buffers.get(name) === task) buffers.delete(name) })
@@ -117,6 +126,30 @@ export function pauseBgmForVideo() { if (bgm) bgm.paused=true; pauseTrack() }
 export function pauseAudioForBackground() { pauseBgmForVideo(); resetSfxPool() }
 export function setNetworkAudioPaused(value) { networkPaused=!!value; if (networkPaused) { pauseTrack(); resetSfxPool() } else startTrack() }
 if (typeof window !== 'undefined') {
-  const gesture = () => { if (!networkPaused && !document.hidden) { unlock(); startTrack() } }
-  window.addEventListener('pointerdown',gesture,{passive:true}); window.addEventListener('keydown',gesture)
+  const gesture = () => {
+    if (!networkPaused && !document.hidden) {
+      unlock()
+      startTrack()
+    }
+  }
+
+  window.addEventListener('pointerdown', gesture, { passive: true })
+  window.addEventListener('keydown', gesture)
+
+  // iOS 오디오 활성화 대응
+  if (Capacitor.getPlatform() === 'ios') {
+    const iosGesture = () => {
+      if (networkPaused || document.hidden) return
+
+      const c = context()
+      if (!c) return
+
+      c.resume()
+        .then(() => startTrack())
+        .catch(() => {})
+    }
+
+    window.addEventListener('touchend', iosGesture, { passive: true })
+    window.addEventListener('click', iosGesture)
+  }
 }
