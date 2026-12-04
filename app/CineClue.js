@@ -17,6 +17,7 @@ import ResultScreen from '../components/ResultScreen'
 import RankingScreen from '../components/RankingScreen'
 import CastingQuiz from '../components/CastingQuiz'
 import Collection from '../components/Collection'
+import TrophyScreen, { trophyCount } from '../components/TrophyScreen'
 import MovieFlipCard from '../components/MovieFlipCard'
 import ProfileModal from '../components/ProfileModal'
 import { Capacitor } from '@capacitor/core'
@@ -1526,6 +1527,8 @@ function restoreAppSnapshot(options = {}) {
   const ERA_MODES = MODES.filter(m => m.type === 'era')
   const THEME_MODES = MODES.filter(m => m.type === 'theme')
   const [screen, setScreen] = useState('intro')
+  const [showTrophy, setShowTrophy] = useState(false)
+  useEffect(() => { if (screen !== 'grade' || !authUser) setShowTrophy(false) }, [screen, authUser?.id])
 
   
   const closeTrailer = () => {
@@ -1622,6 +1625,30 @@ function restoreAppSnapshot(options = {}) {
   const [collectionReturnScreen, setCollectionReturnScreen] = useState('result')
 
   const [posterCount, setPosterCount] = useState(0)
+  const [trophyData, setTrophyData] = useState({ userId: null, rows: [], status: 'loading' })
+  const [trophyRetry, setTrophyRetry] = useState(0)
+  useEffect(() => {
+    const userId = authUser?.id
+    if (!userId || screen !== 'grade') return
+    let active = true
+    const controller = new AbortController()
+    setTrophyData({ userId, rows: [], status: 'loading' })
+    const timer = setTimeout(() => controller.abort(), 5000)
+    async function loadTrophies() {
+      try {
+        const { data, error } = await supabase.rpc('cineclue_trophy_missions').abortSignal(controller.signal)
+        if (error) throw error
+        if (!Array.isArray(data)) throw new Error('Invalid trophy response')
+        if (active) setTrophyData({ userId, rows: data, status: 'ready' })
+      } catch (error) {
+        if (active) setTrophyData({ userId, rows: [], status: 'error' })
+      } finally { clearTimeout(timer) }
+    }
+    loadTrophies()
+    return () => { active = false; clearTimeout(timer); controller.abort() }
+  }, [authUser?.id, screen, posterCount, showTrophy, trophyRetry])
+  const trophyReady = trophyData.userId === authUser?.id && trophyData.status === 'ready'
+
 
   const [castingQuiz, setCastingQuiz] = useState(null)
   const [castingRevealedCount, setCastingRevealedCount] = useState(0)
@@ -1885,6 +1912,41 @@ function confirmLevelTitle() {
 
   // 게임 모드별 플레이 통계
   const [modeStats, setModeStats] = useState({})
+  const [resetVersion, setResetVersion] = useState(0)
+  const [resetBusy, setResetBusy] = useState(false)
+  const resetLock = useRef(false)
+  async function resetRecords({ collection, points }) {
+    if (resetLock.current || screen !== 'grade' || !currentUser || !authUser?.id || (!collection && !points)) return false
+    resetLock.current = true
+    setResetBusy(true)
+    try {
+      const id = authUser.id
+      await saveOnce(supabase, id, 'reset_records', { collection, points })
+      if (collection) { setPosterCount(0); collectionRoundRef.current = null; setCollectionRankRise(null) }
+      if (points) {
+        setUsers(prev => prev.map(u => u.userId === id ? {...u, score: 0, max_streak: 0} : u))
+        setScore(0); setRoundStartScore(0); setDisplayScore(0)
+        setResults([]); setComboStreak(0); setCrazyStreak(0)
+        setModeStats({}); setProfileStats(null); setProfileCache(null)
+        profileCacheRef.current.delete(id)
+        profileVersionsRef.current.set(id, (profileVersionsRef.current.get(id) || 0) + 1)
+        localStorage.setItem(`cineclue_seen_level_${id}`, '1')
+        setLastSeenLevel(1)
+        setResetVersion(v => v + 1)
+        refreshHomeProfile(id).catch(console.error)
+      }
+      localStorage.removeItem('cineclue_app_snapshot')
+      localStorage.removeItem('cineclue_current_session')
+      setRanking([]); setFullRanking([]); setRankRise(null)
+      setSettingsPage(null); setShowSettings(false)
+      showAppToast('선택한 기록을 초기화했습니다.')
+      return true
+    } catch (e) {
+      console.error('reset records failed', e)
+      showAppToast('초기화 요청을 완료하지 못했습니다. 연결 상태를 확인해 주세요.')
+      return false
+    } finally { resetLock.current = false; setResetBusy(false) }
+  }
   useEffect(() => {
     if (!supabase || !authUser?.id) {
       setModeStats({})
@@ -1936,7 +1998,7 @@ function confirmLevelTitle() {
       cancelled = true
     }
 
-  }, [supabase, authUser?.id, screen, networkBlocked])
+  }, [supabase, authUser?.id, screen, networkBlocked, resetVersion])
 
 
   const [ranking, setRanking] = useState([])
@@ -1944,11 +2006,28 @@ function confirmLevelTitle() {
   const [rankingLoading, setRankingLoading] = useState(false)
   const [rankingError, setRankingError] = useState(false)
   const [fullRanking, setFullRanking] = useState([])
+  const rankRiseUsedRef = useRef(false)
+  const collectionRoundRef = useRef(null)
+  const [collectionRankRise, setCollectionRankRise] = useState(null)
+  function consumeCollectionRise(rise) {
+    const round = collectionRoundRef.current
+    if (round && round === rise.round) round.shown = Math.max(round.shown, rise.acquired)
+  }
+  const [rankRise, setRankRise] = useState(null)
+  const rankingRequestRef = useRef(0)
   async function openRanking(origin) {
+    const request = ++rankingRequestRef.current
+    setRankRise(null)
+    setCollectionRankRise(null)
     setRankingOrigin(origin)
     setRankingLoading(true)
     setRankingError(false)
     try {
+      const round = collectionRoundRef.current
+      if (origin === 'result' && round?.userId === String(currentUser?.userId)) {
+        await Promise.allSettled([...round.pending])
+      }
+      if (request !== rankingRequestRef.current) return
       const rows = []
       for (let offset = 0; ; offset += 500) {
         const { data, error } = await safeQuery(supabase.rpc('cineclue_shared_ranking').range(offset, offset + 499), 'full ranking')
@@ -1956,13 +2035,43 @@ function confirmLevelTitle() {
         rows.push(...data)
         if (data.length < 500) break
       }
+      if (request !== rankingRequestRef.current) return
       setFullRanking(rows)
+      if (origin === 'result' && round && round === collectionRoundRef.current && round.userId === String(currentUser?.userId)) {
+        const id = round.userId
+        const acquired = round.acquired
+        const count = Number(rows.find(r => String(r.user_id) === id)?.poster_count || 0)
+        const before = Math.max(0, count - (acquired - round.shown))
+        const rankAt = value => rows.map(r => String(r.user_id) === id ? {...r, poster_count: value} : r)
+          .filter(r => Number(r.poster_count) > 0)
+          .sort((a,b) => Number(b.poster_count || 0) - Number(a.poster_count || 0) ||
+            (Date.parse(b.last_played || '') || 0) - (Date.parse(a.last_played || '') || 0) || String(a.user_id).localeCompare(String(b.user_id)))
+          .findIndex(r => String(r.user_id) === id) + 1
+        const from = rankAt(before)
+        const to = rankAt(count)
+        const firstEntry = before === 0 && count > 0 && from === 0
+        if (acquired > round.shown && to > 0 && (firstEntry || from > to)) {
+          const startRank = firstEntry ? rows.filter(r => Number(r.poster_count) > 0).length + 1 : from
+          setCollectionRankRise({from: startRank, to, round, acquired, firstEntry})
+        }
+      }
+      if (origin === 'result' && !rankRiseUsedRef.current && score > roundStartScore) {
+        const id = String(currentUser?.userId)
+        const rankAt = value => [...rows].map(r => String(r.user_id) === id ? {...r, score: value} : r)
+          .sort((a,b) => Number(b.score || 0) - Number(a.score || 0) ||
+            (Date.parse(b.last_played || '') || 0) - (Date.parse(a.last_played || '') || 0) || String(a.user_id).localeCompare(String(b.user_id)))
+          .findIndex(r => String(r.user_id) === id) + 1
+        const from = rankAt(roundStartScore)
+        const to = rankAt(score)
+        if (to > 0 && from > to) setRankRise({from, to})
+        rankRiseUsedRef.current = true
+      }
     } catch (error) {
       console.error('full ranking error', error)
-      setRankingError(true)
-    } finally { setRankingLoading(false) }
+      if (request === rankingRequestRef.current) setRankingError(true)
+    } finally { if (request === rankingRequestRef.current) setRankingLoading(false) }
   }
-  useEffect(() => { setRankingOrigin(null); setSharedCollection(null) }, [screen])
+  useEffect(() => { rankingRequestRef.current++; setRankingOrigin(null); setSharedCollection(null); setRankRise(null); setCollectionRankRise(null); if (screen !== 'result') rankRiseUsedRef.current = false }, [screen])
   useEffect(() => {
     if (!networkBlocked && rankingOrigin && rankingError && !rankingLoading) void openRanking(rankingOrigin)
   }, [networkBlocked])
@@ -3366,12 +3475,21 @@ useEffect(() => {
       return
     }
     try {
-      const data = await saveOnce(supabase, authUser.id, 'collection', {
+      const round = collectionRoundRef.current
+      const tracked = round?.userId === String(authUser.id) ? round : null
+      const write = saveOnce(supabase, authUser.id, 'collection', {
         movie_id: movie.id, movie_title: movie.title,
         movie_data: Object.fromEntries(Object.entries(movie).filter(([key]) => key !== 'roundWatchProviders')),
         viewed_at: new Date().toISOString()
       })
-      if (data?.inserted) setPosterCount(prev => prev + data.inserted)
+      const task = write.then(data => {
+        if (data?.inserted) {
+          if (tracked) tracked.acquired += Number(data.inserted)
+          setPosterCount(prev => prev + data.inserted)
+        }
+      })
+      if (tracked) tracked.pending.add(task)
+      try { await task } finally { tracked?.pending.delete(task) }
     } catch (err) {
       console.error('collection save error', err)
     }
@@ -4390,6 +4508,7 @@ const goNextCastingQuiz = () => {
       setDeathMessage(true)
       return
     }
+    collectionRoundRef.current = {userId: String(currentUser.userId), acquired: 0, shown: 0, pending: new Set()}
     if (selectedGrade === 'casting') {
       setLoading(true)
       setShowSpinner(true)
@@ -5869,6 +5988,8 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          resetRecords={resetRecords}
+          resetBusy={resetBusy}
           modeStats={modeStats}
           collectionSharing={collectionSharing}
           sharingBusy={sharingBusy}
@@ -5883,6 +6004,8 @@ useEffect(() => {
           hasNewLevelTitle={hasNewLevelTitle}
 
           onOpenRanking={() => openRanking('grade')}
+          onOpenTrophy={() => setShowTrophy(true)}
+          earnedTrophyCount={trophyReady ? trophyCount(trophyData.rows) : null}
 
           playClick={playClick}
 
@@ -6180,10 +6303,18 @@ useEffect(() => {
           showAppToast={showAppToast} setProfileStats={setProfileStats}
           setProfileUser={setProfileUser} setAnimateStats={setAnimateStats}
           getProfileStats={getProfileStats} supabase={supabase} setShowProfile={setShowProfile}
-          loading={rankingLoading} onClose={() => setRankingOrigin(null)} /></div>
+          loading={rankingLoading} rankRise={rankRise} collectionRankRise={collectionRankRise} onCollectionRisePlayed={consumeCollectionRise} onClose={() => { rankingRequestRef.current++; setRankRise(null); setCollectionRankRise(null); setRankingOrigin(null) }} /></div>
       )}
 
       {sharedCollection && rankingOrigin && <div style={{position:'fixed',inset:0,zIndex:101,background:'#242628',display:'flex',justifyContent:'center'}}><div style={{width:'100%',maxWidth:480}}><Collection networkBlocked={networkBlocked} onLoadFailure={handleCollectionFailure} key={sharedCollection.user_id} authUser={authUser} supabase={supabase} collectionTargetUserId={sharedCollection.user_id} collectionOwnerName={sharedCollection.nickname} onClose={() => setSharedCollection(null)} setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped} setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders} setWatchProviders={setWatchProviders}/></div></div>}
+
+      {showTrophy && screen === 'grade' && authUser && (
+        <TrophyScreen onClose={() => setShowTrophy(false)} rows={trophyReady ? trophyData.rows : []} status={trophyData.userId === authUser.id ? trophyData.status : 'loading'} onRetry={() => setTrophyRetry(v => v + 1)}
+          supabase={supabase} authUser={authUser} showMovieCard={showMovieCard}
+          setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped}
+          setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders}
+          setWatchProviders={setWatchProviders} trailerKey={trailerKey} />
+      )}
 
       {screen === 'collection' && (
 

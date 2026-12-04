@@ -8,6 +8,7 @@ export default function ModeScreen(props) {
 
   const {
     modeStats = {},
+    resetRecords, resetBusy,
     collectionSharing, sharingBusy, changeCollectionSharing,
     setQuizMode,
     quizMode,
@@ -39,7 +40,9 @@ export default function ModeScreen(props) {
     currentUser,
     lives,
     hasNewLevelTitle,
-    onOpenRanking
+    onOpenRanking,
+    onOpenTrophy,
+    earnedTrophyCount
   } = props
 
   const startingRef = useRef(false)
@@ -50,7 +53,7 @@ export default function ModeScreen(props) {
 
   width: '100%',
 
-  height: 70,
+  height: 86,
 
   display: 'flex',
 
@@ -88,14 +91,42 @@ const menuLabelStyle = {
 
 const menuIconStyle = {
 
-  width: 48,
+  width: 64,
 
-  height: 48,
+  height: 64,
+
+  maxWidth: '100%',
 
   objectFit: 'contain',
 
   flexShrink: 0
 
+}
+
+const menuNotificationStyle = {
+  position: 'absolute',
+  top: -3,
+  right: -3,
+  width: 10,
+  height: 10,
+  boxSizing: 'border-box',
+  borderRadius: '50%',
+  background: '#FF3B30',
+  border: '1px solid #FFFFFF',
+  boxShadow: '0 0 4px rgba(255,59,48,0.5)',
+  zIndex: 3,
+  pointerEvents: 'none'
+}
+
+const menuNotificationIconWrap = {
+  position: 'relative',
+  width: 64,
+  maxWidth: '100%',
+  height: 64,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexShrink: 0
 }
 
 const menuBadgeStyle = {
@@ -276,11 +307,15 @@ async function handleModeStart(m) {
 
   alignItems: 'center',
 
-  gap: 8,
+  gap: 2,
+
+  marginLeft: -2,
+
+  marginRight: -2,
 
   marginBottom: 6,
 
-  paddingBottom: 10,
+  paddingBottom: 6,
 
   borderBottom: '1px solid rgba(0,0,0,0.15)',
 
@@ -303,18 +338,7 @@ async function handleModeStart(m) {
     }}
     style={menuButtonStyle}
   >
-    <div style={{
-
-      height: 48,
-
-      display: 'flex',
-
-      alignItems: 'center',
-
-      justifyContent: 'center'
-
-    }}>
-
+    <div style={menuNotificationIconWrap}>
       <img
 
         src="/icons/profile.webp"
@@ -326,33 +350,7 @@ async function handleModeStart(m) {
       />
 
       {hasNewLevelTitle && (
-
-        <span style={{
-
-          position: 'absolute',
-
-          top: 2,
-
-          right: 8,
-
-          width: 7,
-
-          height: 7,
-
-          borderRadius: '50%',
-
-          background: '#FF3B30',
-
-          boxShadow: '0 0 5px rgba(255,59,48,0.5)',
-
-          border: '1px solid #FFFFFF',
-
-          zIndex: 3,
-
-          pointerEvents: 'none'
-
-        }} />
-
+        <span style={menuNotificationStyle} />
       )}
 
     </div>
@@ -394,14 +392,7 @@ async function handleModeStart(m) {
 
       alt=""
 
-      style={{
-
-        ...menuIconStyle,
-
-        width: 60, 
-        transform: 'scale(1.15)'
-
-      }}
+      style={menuIconStyle}
 
     />
 
@@ -424,23 +415,24 @@ async function handleModeStart(m) {
     aria-label="트로피"
     onClick={() => {
       playSound('click')
-      showAppToast('준비중입니다')
+      if (!authUser) {
+        showAppToast('로그인 후 이용 가능합니다')
+        return
+      }
+      onOpenTrophy?.()
     }}
     style={menuButtonStyle}
   >
-    <img
-
-      src="/icons/trophy.webp"
-
-      alt=""
-
-      style={menuIconStyle}
-
-    />
+    <div style={menuNotificationIconWrap}>
+      <img src="/icons/trophy.webp" alt="" style={menuIconStyle} />
+      {authUser && Number(earnedTrophyCount) > 0 && (
+        <span style={menuNotificationStyle} />
+      )}
+    </div>
 
     <span style={menuBadgeStyle}>
 
-      0
+      {authUser ? (earnedTrophyCount ?? '–') : 0}
 
     </span>
 
@@ -466,25 +458,19 @@ async function handleModeStart(m) {
 }}
   >
     <img
-
       src="/icons/ranking.webp"
-
       alt=""
-
       style={menuIconStyle}
-
     />
-
     <span style={menuLabelStyle}>
-
       랭킹
-
     </span>
-
   </button>
 
   {/* 설정 */}
   <SettingsMenu
+    resetRecords={resetRecords}
+    resetBusy={resetBusy}
     collectionSharing={collectionSharing}
     sharingBusy={sharingBusy}
     changeCollectionSharing={changeCollectionSharing}

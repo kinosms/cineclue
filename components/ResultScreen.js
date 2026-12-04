@@ -497,7 +497,6 @@ const sortedRanking = [...patchedRanking].sort(
           }}>
             <button
               onClick={async () => {
-                if (!skipResultAnimation && !revealFinished) return
                 playSound('click')
                 onOpenRanking()
               }}

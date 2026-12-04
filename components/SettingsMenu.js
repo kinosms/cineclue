@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { App } from '@capacitor/app'
+import { Browser } from '@capacitor/browser'
 import {
   playSound,
   playBgm,
@@ -13,6 +14,7 @@ export default function SettingsMenu(props) {
 
   const {
     collectionSharing, sharingBusy, changeCollectionSharing,
+    resetRecords, resetBusy,
     showSettings,
     setShowSettings,
     menuItems,
@@ -28,6 +30,10 @@ export default function SettingsMenu(props) {
     largeIcon = false
   } = props
 
+  const [resetCollection, setResetCollection] = useState(false)
+  const [resetPoints, setResetPoints] = useState(false)
+  const [resetConfirm, setResetConfirm] = useState(false)
+  useEffect(() => { setResetCollection(false); setResetPoints(false); setResetConfirm(false) }, [settingsPage])
   const [vibrationOn, setVibrationOn] = useState(true)
   useEffect(() => {
     setVibrationOn(localStorage.getItem('cineclue_vibration') !== 'off')
@@ -79,7 +85,7 @@ export default function SettingsMenu(props) {
 
             width: largeIcon ? '100%' : 35,
 
-            height: largeIcon ? 60 : 35,
+            height: largeIcon ? 86 : 35,
 
             border: 'none',
 
@@ -106,9 +112,9 @@ export default function SettingsMenu(props) {
 
           style={{
 
-            width: largeIcon ? 48 : 28,
+            width: largeIcon ? 64 : 28,
 
-            height: largeIcon ? 48 : 28,
+            height: largeIcon ? 64 : 28,
 
             objectFit: 'contain',
 
@@ -146,7 +152,7 @@ export default function SettingsMenu(props) {
 
         </button>
         {settingsPage && settingsPage !== '프로필' && (
-          <div onClick={() => { setSettingsPage(null); setShowSettings(false) }} style={{
+          <div onClick={() => { if (!resetBusy) { setSettingsPage(null); setShowSettings(false) } }} style={{
             position:'fixed', inset:0, background:'rgba(0,0,0,.65)', zIndex:120,
             display:'flex', alignItems:'center', justifyContent:'center'
           }}>
@@ -158,7 +164,7 @@ export default function SettingsMenu(props) {
             }}>
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px',borderBottom:'1px solid #d9c7a4',flexShrink:0}}>
                 <strong style={{color:'#33271b'}}>설정</strong>
-                <button aria-label="닫기" onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
+                <button aria-label="닫기" disabled={resetBusy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
                 style={{
                   display: 'flex',
 
@@ -194,7 +200,7 @@ export default function SettingsMenu(props) {
               <div style={{display:'flex',flex:1,minHeight:0}}>
                 <nav style={{width:'30%',flexShrink:0,background:'#332b24',padding:'8px 5px',boxSizing:'border-box',overflowY:'auto'}}>
                   {['설정', ...(menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item))].map(item => (
-                    <button key={item} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {playSound('click');setSettingsPage(item)}} style={{
+                    <button key={item} disabled={resetBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {playSound('click');setSettingsPage(item)}} style={{
                       display:'block',width:'100%',textAlign:'left',padding:'12px 7px',border:0,borderBottom:'1px solid rgba(255,255,255,.09)',borderRadius:6,
                       background:settingsPage === item ? '#efc775' : 'transparent',color:settingsPage === item ? '#302315' : '#f8f1e3',fontSize:12,fontWeight:700,whiteSpace:'nowrap',lineHeight:1.5,cursor:'pointer'
                       }}>
@@ -385,13 +391,51 @@ export default function SettingsMenu(props) {
                     display: 'flex',
                     justifyContent: 'flex-end'
                   }}>
-                    <img
-                      src="/tmdb.webp"
-                      alt="TMDB"
-                      style={{
-                        width: 80
+                    <button
+
+                      onClick={async () => {
+
+                        await Browser.open({
+
+                          url: 'https://www.themoviedb.org/'
+
+                        })
+
                       }}
-                    />
+
+                      aria-label="TMDB 홈페이지 열기"
+
+                      style={{
+
+                        border: 'none',
+
+                        background: 'transparent',
+
+                        padding: 0,
+
+                        cursor: 'pointer',
+
+                        display: 'flex'
+
+                      }}
+
+                    >
+
+                      <img
+
+                        src="/tmdb.webp"
+
+                        alt="TMDB"
+
+                        style={{
+
+                          width: 80
+
+                        }}
+
+                      />
+
+                    </button>
                   </div>
                 </div>
               )}
@@ -543,6 +587,131 @@ export default function SettingsMenu(props) {
                     포스터 공유를 OFF로 설정해도
                     랭킹에는 개수가 표시됩니다.
                   </p>
+                  {resetRecords && <div style={{
+
+                    borderTop:'1px solid #d9c7a4',
+
+                    paddingTop:12,
+
+                    marginTop:12
+
+                  }}>
+                    <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    marginBottom: 12
+                  }}>
+                    <span style={{
+                      fontSize: '1rem',
+                      fontWeight: 800,
+                      color: '#33271b',
+                      flexShrink: 0
+                    }}>
+                      초기화
+                    </span>
+
+                    <span style={{
+                      fontSize: 10,
+                      fontWeight: 400,
+                      color: '#685b49'
+                    }}>
+                      닉네임과 생명은 유지됩니다
+                    </span>
+                  </div>
+
+<div style={{
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: 6,
+  marginBottom: 14
+}}>
+  {[
+    {
+      label: '포스터컬렉션 삭제',
+      checked: resetCollection,
+      change: setResetCollection
+    },
+    {
+      label: '퀴즈점수 삭제',
+      checked: resetPoints,
+      change: setResetPoints
+    }
+  ].map(item => (
+    <label
+      key={item.label}
+      style={{
+        width: '100%',
+        height: 64,
+        minWidth: 0,
+        boxSizing: 'border-box',
+        padding: '9px 1px',
+        border: item.checked
+          ? '2px solid #D32F2F'
+          : '1px solid #d6bd8c',
+        borderRadius: 8,
+        background: item.checked
+          ? '#FCE4E4'
+          : '#fffaf0',
+        color: item.checked
+          ? '#C62828'
+          : '#33271b',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 7,
+        cursor: resetBusy || resetConfirm
+          ? 'default'
+          : 'pointer',
+        transition: 'all 0.15s ease'
+      }}
+    >
+
+      <span style={{
+        fontSize: 11,
+        fontWeight: 800,
+        whiteSpace: 'nowrap'
+      }}>
+        {item.label}
+      </span>
+
+      <input
+        type="checkbox"
+        disabled={resetBusy || resetConfirm}
+        checked={item.checked}
+        onChange={e => {
+          playSound('click')
+          item.change(e.target.checked)
+        }}
+        style={{
+          width: 16,
+          height: 16,
+          accentColor: '#D32F2F',
+          margin: 0,
+          cursor: resetBusy || resetConfirm
+            ? 'default'
+            : 'pointer'
+        }}
+      />
+    </label>
+  ))}
+</div>
+
+<p style={{
+  fontSize: 11,
+  fontWeight: 700,
+  lineHeight: 1.6,
+  color: '#FF0000',
+  margin: '6px 0 14px'
+}}>
+  ⚠️ 삭제된 기록은 복구할 수 없습니다
+</p>
+                    {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 { [resetCollection && '컬렉션', resetPoints && '점수'].filter(Boolean).join(' 및 ') } 기록을 삭제할까요?</p>}
+                    <button disabled={resetBusy || (!resetCollection && !resetPoints)} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords({collection:resetCollection,points:resetPoints})}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy || (!resetCollection && !resetPoints) ? .45 : 1}}>{resetBusy?'초기화 중…':resetConfirm?'삭제 확정':'초기화'}</button>
+                    {resetConfirm && <button disabled={resetBusy} onClick={()=>setResetConfirm(false)} style={{width:'100%',padding:8,marginTop:6}}>취소</button>}
+                  </div>}
+
                 </div>
               )}
 

@@ -1,9 +1,9 @@
 'use client'
-import { useState } from 'react'
+import { useState, useRef, useLayoutEffect } from 'react'
 import { playSound } from '../library/audioManager'
 import { getModeSkin } from './ModeSkins'
 import DefaultAnimatedBackground from './DefaultAnimatedBackground'
-export default function RankingScreen({ onOpenCollection, ranking, currentUser, selGrade, displayScore, CHARS, CharAvatar, authUser, showAppToast, setProfileStats, setProfileUser, setAnimateStats, getProfileStats, supabase, setShowProfile, onClose, loading, rankingError, LEVEL_TITLES = {} }) {
+export default function RankingScreen({ onOpenCollection, ranking, currentUser, selGrade, displayScore, CHARS, CharAvatar, authUser, showAppToast, setProfileStats, setProfileUser, setAnimateStats, getProfileStats, supabase, setShowProfile, onClose, loading, rankingError, rankRise, collectionRankRise, onCollectionRisePlayed, LEVEL_TITLES = {} }) {
   const isSciFi = selGrade === 'sf'
   const isHorrorParty = selGrade === 'horror'
   const skin = getModeSkin(selGrade)
@@ -32,6 +32,244 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
     (isCollection ? Number(b.poster_count || 0) - Number(a.poster_count || 0) : Number(b.score || 0) - Number(a.score || 0)) ||
     (Date.parse(b.last_played || '') || 0) - (Date.parse(a.last_played || '') || 0) || String(a.user_id).localeCompare(String(b.user_id)))
   const ranked = sorted.map((r,i) => ({...r, rank: i+1}))
+  const listRef = useRef(null)
+  const playedRise = useRef({score: null, collection: null})
+  const activeRise = isCollection ? collectionRankRise : rankRise
+  useLayoutEffect(() => {
+    if (loading || rankingError || !activeRise || playedRise.current[rankingTab] === activeRise) return
+    const list = listRef.current
+    const mine = list?.querySelector('[data-rank-me="true"]')
+    if (!mine) return
+    playedRise.current[rankingTab] = activeRise
+    if (isCollection) onCollectionRisePlayed?.(activeRise)
+    const {from, to, firstEntry} = activeRise
+    const animations = []
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const destination = Math.max(0, mine.offsetTop - list.clientHeight / 2 + mine.offsetHeight / 2)
+    if (reduced || to > 20 || !mine.animate) { list.scrollTop = destination; return }
+    const distance = firstEntry ? Math.max(66, (Math.min(from, 21) - to) * 66) : (Math.min(from, 21) - to) * 66
+    const startScroll = Math.max(0, destination + distance)
+    list.scrollTop = startScroll
+    const actualStart = list.scrollTop
+    mine.style.zIndex = '5'
+    const rankLabel = mine.querySelector('[data-rank-label]')
+    if (rankLabel) rankLabel.textContent = firstEntry ? 'NEW' : `${from}위`
+    const badge = document.createElement('span')
+
+      badge.textContent = firstEntry ? '랭킹 첫 진입!' : `${from - to}계단 상승!`
+
+      Object.assign(badge.style, {
+        position: 'absolute',
+        right: '8px',
+        top: '-10px',
+        background: 'linear-gradient(135deg, #00C853, #008F45)',
+        color: '#FFFFFF',
+        border: '1px solid #69F0AE',
+        padding: '5px 10px',
+        borderRadius: '8px',
+        fontSize: '13px',
+        fontWeight: '900',
+        pointerEvents: 'none',
+        zIndex: '100',
+        whiteSpace: 'nowrap',
+        boxShadow: '0 3px 10px rgba(0,200,83,.45)'
+      })
+
+      mine.appendChild(badge)
+
+const badgeAnimation = badge.animate([
+  { opacity: 0, transform: 'translateY(5px) scale(.8)', offset: 0 },
+  { opacity: 1, transform: 'translateY(0) scale(1.1)', offset: .08 },
+  { opacity: 1, transform: 'translateY(0) scale(1)', offset: .15 },
+  { opacity: 1, transform: 'translateY(0) scale(1)', offset: .8 },
+  { opacity: 0, transform: 'translateY(-15px) scale(1)', offset: 1 }
+], {
+  duration: 2500,
+  easing: 'ease-out',
+  fill: 'forwards'
+})
+
+badgeAnimation.onfinish = () => badge.remove()
+    const opts = {duration:950, easing:'linear', fill:'both'}
+
+// 착지 순간 색종이 효과
+const confettiNodes = []
+
+const confettiTimer = setTimeout(() => {
+  const colors = [
+    '#FFD700',
+    '#FF5252',
+    '#42A5F5',
+    '#66BB6A',
+    '#E040FB',
+    '#FFFFFF',
+    '#FF9800'
+  ]
+
+  for (let i = 0; i < 36; i++) {
+    const particle = document.createElement('span')
+
+    const angle = Math.random() * Math.PI * 2
+    const distance = 45 + Math.random() * 100
+    const x = Math.cos(angle) * distance
+    const y = Math.sin(angle) * distance
+    const rotation = Math.random() * 720 - 360
+
+    Object.assign(particle.style, {
+      position: 'absolute',
+      left: `${10 + Math.random() * 80}%`,
+      top: '50%',
+      width: `${4 + Math.random() * 5}px`,
+      height: `${6 + Math.random() * 6}px`,
+      background: colors[i % colors.length],
+      borderRadius: i % 3 === 0 ? '50%' : '1px',
+      pointerEvents: 'none',
+      zIndex: '50'
+    })
+
+    mine.appendChild(particle)
+    confettiNodes.push(particle)
+
+    const animation = particle.animate([
+      {
+        transform: 'translate(0, 0) rotate(0deg)',
+        opacity: 1,
+        offset: 0
+      },
+      {
+        transform: `translate(${x}px, ${y - 45}px) rotate(${rotation}deg)`,
+        opacity: 1,
+        offset: .4
+      },
+      {
+        transform: `translate(${x * 1.2}px, ${y + 100}px) rotate(${rotation * 2}deg)`,
+        opacity: 0,
+        offset: 1
+      }
+    ], {
+      duration: 2000 + Math.random() * 500,
+      easing: 'cubic-bezier(.15,.65,.35,1)',
+      fill: 'forwards'
+    })
+
+    animation.onfinish = () => particle.remove()
+  }
+}, opts.duration * .88)
+    animations.push(mine.animate([
+  {
+    transform: `translateY(${distance}px) scale(1)`,
+    offset: 0,
+    easing: 'ease-out'
+  },
+  {
+    transform: `translateY(${distance}px) scale(1.025)`,
+    boxShadow: '0 10px 20px rgba(0,0,0,.4)',
+    offset: .08,
+    easing: 'cubic-bezier(.42,0,.25,1)'
+  },
+  {
+    transform: 'translateY(-8px) scale(1.025)',
+    boxShadow: '0 10px 20px rgba(0,0,0,.4)',
+    offset: .78,
+    easing: 'cubic-bezier(.55,0,1,1)'
+  },
+  {
+    transform: 'translateY(0) scale(1.025,.95)',
+    boxShadow: '0 2px 5px rgba(0,0,0,.4)',
+    offset: .88,
+    easing: 'ease-out'
+  },
+  {
+    transform: 'translateY(-2px) scale(1,1.015)',
+    offset: .94,
+    easing: 'ease-in-out'
+  },
+  {
+    transform: 'translateY(0) scale(1)',
+    offset: 1
+  }
+], opts))
+
+list.querySelectorAll('[data-rank-row]').forEach(el => {
+  const n = Number(el.dataset.rankRow)
+
+  if (n > to && n <= from) {
+    animations.push(el.animate([
+      {
+        transform: 'translateY(-66px)',
+        offset: 0
+      },
+      {
+        transform: 'translateY(-66px)',
+        offset: .08,
+        easing: 'cubic-bezier(.42,0,.25,1)'
+      },
+      {
+        transform: 'translateY(0)',
+        offset: .78
+      },
+      {
+        transform: 'translateY(2px)',
+        offset: .88
+      },
+      {
+        transform: 'translateY(0)',
+        offset: 1
+      }
+    ], opts))
+  }
+})
+    let frame, started = performance.now()
+
+const tick = now => {
+  const t = Math.min(1, (now - started) / opts.duration)
+  const progress = Math.max(
+
+    0,
+
+    Math.min(1, (t - .08) / .70)
+
+  )
+
+  const k = progress * progress * (3 - 2 * progress)
+
+  list.scrollTop = actualStart + (destination - actualStart) * k
+
+  if (t >= .88 && rankLabel) {
+    rankLabel.textContent = `${to}위`
+  }
+
+  if (t < 1) {
+    frame = requestAnimationFrame(tick)
+  } else {
+    animations.forEach(a => a.cancel())
+
+    // 배지와 폭죽 효과가 끝날 때까지 최상단 유지
+    mine.style.zIndex = '5'
+  }
+}
+
+frame = requestAnimationFrame(tick)
+
+const layerTimer = setTimeout(() => {
+  mine.style.zIndex = ''
+}, 2600)
+
+return () => {
+  cancelAnimationFrame(frame)
+  clearTimeout(confettiTimer)
+  clearTimeout(layerTimer)
+
+  animations.forEach(a => a.cancel())
+  badgeAnimation.cancel()
+  confettiNodes.forEach(node => node.remove())
+
+  mine.style.zIndex = ''
+  badge.remove()
+
+  if (rankLabel) rankLabel.textContent = `${to}위`
+}
+  }, [loading, rankingError, activeRise, rankingTab])
   const rankingSkin = {
 
   panelBg: isSciFi
@@ -198,7 +436,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
         <div style={{fontSize:'clamp(1rem, 4.5vw, 1.4rem)',fontWeight:900,color:rankingSkin.text,whiteSpace:'nowrap'}}>{isCollection ? renderPosterCount(myPosterCount) : `${points.toLocaleString()}점`}</div>
 
       </div>
-      <div key={rankingTab} style={{flex:1,minHeight:0,position:'relative',animation:'rankingDrop .3s ease-out both',overflow:'hidden'}}>
+      <div key={rankingTab} style={{flex:1,minHeight:0,position:'relative',animation:activeRise ? 'none' : 'rankingDrop .3s ease-out both',overflow:'hidden'}}>
         <style>{`@keyframes rankingDrop {from {opacity:0;transform:translateY(-16px)} to {opacity:1;transform:translateY(0)}}`}</style>
         {loading || rankingError || !ranked.length ? <div style={{height:'100%',display:'grid',placeItems:'center',background:rankingSkin.panelBg,border:`2px solid ${rankingSkin.panelBorder}`,borderRadius:12,color:rankingSkin.text}}>{loading ? 'loading...' : rankingError ? '랭킹을 불러오지 못했습니다. 다시 열어 주세요.' : '랭킹 정보가 없습니다'}</div> : <>
                 {(() => {
@@ -219,8 +457,8 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
                       : null
                   return (
 
-                    <div style={{
-
+                    <div ref={listRef} style={{
+                        position: 'relative',
                         background: rankingSkin.panelBg,
 
                         border: `2px solid ${rankingSkin.panelBorder}`,
@@ -263,7 +501,9 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
 
                         return (
                           <div
-                            key={i}
+                            key={r?.user_id || i}
+                            data-rank-row={r?.rank}
+                            data-rank-me={isMe ? "true" : undefined}
                             style={{
 
                             position: 'relative',
@@ -361,7 +601,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
     ? 'polygon(8% 0, 92% 0, 100% 20%, 100% 80%, 92% 100%, 8% 100%, 0 80%, 0 20%)'
     : 'none'
 }}>
-  <span style={{
+  <span data-rank-label style={{
     fontSize: '0.8rem',
     fontWeight: 900,
 
@@ -666,7 +906,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
                       })}
 
                       {myRank && myRank > TOP_LIMIT && (
-                        <div style={{
+                        <div data-rank-me="true" style={{
                           marginTop: 8,
                           padding: '12px 14px',
                           borderRadius: 14,

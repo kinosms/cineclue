@@ -59,9 +59,22 @@ export default function Collection(props) {
   const scrollRef = useRef(null)
   const [loadError, setLoadError] = useState(false)
   const [ready, setReady] = useState(false)
+  const [filterLoading, setFilterLoading] = useState(false)
   const [posters, setPosters] = useState([])
-  const [collectionLayout, setCollectionLayout] = useState('stack')
-  const [sortType, setSortType] = useState('recent')
+  const [collectionLayout, setCollectionLayout] = useState(() => {
+    try { return localStorage.getItem('cineclue.collection.layout') === 'grid' ? 'grid' : 'stack' }
+    catch { return 'stack' }
+  })
+  const [sortType, setSortType] = useState(() => {
+    try { return localStorage.getItem('cineclue.collection.sort') === 'name' ? 'name' : 'recent' }
+    catch { return 'recent' }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('cineclue.collection.layout', collectionLayout) } catch {}
+  }, [collectionLayout])
+  useEffect(() => {
+    try { localStorage.setItem('cineclue.collection.sort', sortType) } catch {}
+  }, [sortType])
   const [genreFilter, setGenreFilter] = useState('all')
   const [available, setAvailable] = useState(0)
   const [progress, setProgress] = useState(0)
@@ -123,6 +136,7 @@ export default function Collection(props) {
     if (busyRef.current || controller.signal.aborted) return
     if (!first && offsetRef.current >= totalRef.current) return
     busyRef.current = true
+    if (first) setFilterLoading(true)
     setMoreLoading(!first)
     setMoreError(false)
     const signal = controller.signal
@@ -174,6 +188,7 @@ export default function Collection(props) {
       if (requestRef.current === controller) {
         busyRef.current = false
         setMoreLoading(false)
+        if (first) setFilterLoading(false)
         if (signal.aborted) requestRef.current = new AbortController()
       }
     }
@@ -185,9 +200,8 @@ export default function Collection(props) {
     requestRef.current = controller
     busyRef.current = false
     offsetRef.current = totalRef.current = 0
-    setTotal(0); setPosters([]); setReady(false); setLoadError(false)
-    setAvailable(0)
-    setProgress(0)
+    setFilterLoading(true)
+    setPosters([]); setLoadError(false)
     setViewport(v => ({ ...v, pos: 0 }))
     loadPage(controller, true)
     return () => { requestRef.current?.abort(); requestRef.current = null }
@@ -204,12 +218,12 @@ export default function Collection(props) {
 
   useEffect(() => {
     const el = scrollRef.current
-    if (!ready || !el) return
+    if (!ready || filterLoading || !el) return
     updateViewport()
     const observer = new ResizeObserver(updateViewport)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [ready, collectionLayout, posters.length, moreError])
+  }, [ready, filterLoading, collectionLayout, posters.length, moreError])
 
   useEffect(() => {
     if (!networkBlocked && requestRef.current && (loadError || moreError)) {
@@ -536,6 +550,7 @@ export default function Collection(props) {
               onClick={() => {
                 if (genreFilter === g.key) return
                 playSound('click')
+                setFilterLoading(true)
                 setGenreFilter(g.key)
               }}
               style={{
@@ -593,6 +608,7 @@ export default function Collection(props) {
             <button
               onClick={() => {
                 playSound('arrange')
+                setFilterLoading(true)
                 setSortType(v =>
                     v === 'recent'
                       ? 'name'
@@ -719,7 +735,21 @@ export default function Collection(props) {
 
 
       {/* SCROLL AREA */}
-      {sortedPosters.length === 0 ? (
+      {filterLoading ? (
+        <div style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'rgba(255,255,255,0.62)',
+          fontSize: 14,
+          position: 'relative',
+          zIndex: 5
+        }}>
+          Loading...
+        </div>
+      ) : sortedPosters.length === 0 ? (
 
   <div
 
