@@ -24,6 +24,8 @@ function preloadImages(images) {
 export default function QuizScreen(props) {
 
   const {
+    developerMode = false,
+    onDeveloperClose,
     loading,
     resumePending = false,
     pool,
@@ -275,6 +277,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
   const safeAllMovies = allMovies || []
 
   const handleReport = async () => {
+    if (developerMode) return
   try {
     const payload = {
       movie_id: m?.id,
@@ -339,6 +342,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
       }}>
 
+        {developerMode && <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"4px 12px",background:"#222",color:"#fff",zIndex:100,flexShrink:0}}><strong>DEV MODE</strong><button onClick={onDeveloperClose} style={{background:"transparent",color:"#fff",border:0,fontSize:22}} aria-label="테스트 닫기">×</button></div>}
         {/* 디폴트 스킨 애니메이션 배경 */}
         {!hasCustomBackground && <DefaultAnimatedBackground />}
 
@@ -1232,7 +1236,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                         onClick={(e) => {
                           e.stopPropagation()
                           if (selectedChoice === c) return
-                          setSelectedChoice(c)
+                          if (!developerMode) setSelectedChoice(c)
                           submit(c)
                         }}
                         disabled={lockChoice}

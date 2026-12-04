@@ -13,6 +13,7 @@ import CharacterScreen from '../components/CharacterScreen'
 import ModeScreen from '../components/ModeScreen'
 import LoginModal from '../components/LoginModal'
 import QuizScreen from '../components/QuizScreen'
+import DeveloperMode from '../components/DeveloperMode'
 import ResultScreen from '../components/ResultScreen'
 import RankingScreen from '../components/RankingScreen'
 import CastingQuiz from '../components/CastingQuiz'
@@ -779,6 +780,7 @@ function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
 
 
 export default function CineClue() {
+  const [developerOpen, setDeveloperOpen] = useState(false)
 
 const [retryCount, setRetryCount] = useState(0)
 const [hasNetworkError, setHasNetworkError] = useState(false)
@@ -5779,6 +5781,13 @@ useEffect(() => {
   return (
     <>
 
+     {developerOpen && screen === 'grade' && (
+       <DeveloperMode supabase={supabase} MODES={MODES} normalize={normalize}
+         AppLayout={AppLayout} CharacterSpinner={CharacterSpinner} CharAvatar={CharAvatar}
+         selChar={selChar} users={users} lives={lives} currentUser={currentUser}
+         onClose={() => setDeveloperOpen(false)} />
+     )}
+
      {hasNetworkError && (
 
       <NetworkErrorScreen
@@ -5988,6 +5997,7 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          onOpenDeveloper={() => setDeveloperOpen(true)}
           resetRecords={resetRecords}
           resetBusy={resetBusy}
           modeStats={modeStats}

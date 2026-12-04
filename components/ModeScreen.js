@@ -42,7 +42,8 @@ export default function ModeScreen(props) {
     hasNewLevelTitle,
     onOpenRanking,
     onOpenTrophy,
-    earnedTrophyCount
+    earnedTrophyCount,
+    onOpenDeveloper
   } = props
 
   const startingRef = useRef(false)
@@ -469,6 +470,7 @@ async function handleModeStart(m) {
 
   {/* 설정 */}
   <SettingsMenu
+    onOpenDeveloper={onOpenDeveloper}
     resetRecords={resetRecords}
     resetBusy={resetBusy}
     collectionSharing={collectionSharing}

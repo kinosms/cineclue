@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import {
@@ -27,6 +27,7 @@ export default function SettingsMenu(props) {
     sfxOn,
     setSfxOn,
     screen, 
+    onOpenDeveloper,
     largeIcon = false
   } = props
 
@@ -39,6 +40,8 @@ export default function SettingsMenu(props) {
     setVibrationOn(localStorage.getItem('cineclue_vibration') !== 'off')
   }, [showSettings, settingsPage])
 
+  const versionTaps = useRef(0)
+  useEffect(() => { versionTaps.current = 0 }, [settingsPage, showSettings])
   const [appVersion, setAppVersion] = useState('1.0.3')
   const [buildNumber, setBuildNumber] = useState('4')
 
@@ -716,7 +719,15 @@ export default function SettingsMenu(props) {
               )}
 
               {settingsPage === '버전정보' && (
-                <div style={{
+                <div onClick={() => {
+                  if (!onOpenDeveloper) return
+                  if (++versionTaps.current === 10) {
+                    versionTaps.current = 0
+                    setSettingsPage(null)
+                    setShowSettings(false)
+                    onOpenDeveloper()
+                  }
+                }} style={{
                   fontSize: '0.82rem',
                   lineHeight: 1.8,
                   color: '#5f5a55'
