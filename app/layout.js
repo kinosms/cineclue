@@ -53,6 +53,7 @@ export const viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: 'cover',
 }
 
 export default function RootLayout({ children }) {
@@ -65,6 +66,20 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body>
+
+      <Script id="native-platform" strategy="beforeInteractive">
+
+        {`
+
+          if (window.Capacitor?.getPlatform?.() === 'ios') {
+
+            document.documentElement.classList.add('native-ios');
+
+          }
+
+        `}
+
+      </Script>
         <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9833499589161859"
           crossorigin="anonymous"></script>
         <div className="app-wrap">

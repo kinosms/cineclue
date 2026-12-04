@@ -273,7 +273,7 @@ async function handleModeStart(m) {
 
         display: 'flex',
 
-        height: '100dvh',
+        height: 'calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px))',
 
         flexDirection: 'column',
 

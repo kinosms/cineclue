@@ -390,11 +390,11 @@ const sortedRanking = [...patchedRanking].sort(
     <AppLayout>
       <div
 
-        className={isHorrorParty ? 'skin-horror' : ''}
+        className={`result-screen ${isHorrorParty ? 'skin-horror' : ''}`}
 
         style={{
 
-          height: '100dvh',
+          height: 'calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px))',
 
           overflow: 'hidden',
 
@@ -408,7 +408,7 @@ const sortedRanking = [...patchedRanking].sort(
 
           flexDirection: 'column',
 
-          padding: '12px 0 8px',
+          padding: 'calc(12px + var(--safe-top, 0px)) 0 8px',
 
           position: 'relative',
 

@@ -47,10 +47,20 @@ import {
   RewardAdPluginEvents
 } from '@capacitor-community/admob'
 
-//const REWARD_AD_ID = 'ca-app-pub-9833499589161859/2594869167'
-//const REWARD_LIFE_AD_ID = 'ca-app-pub-9833499589161859/2950092381'
+//안드로이드 광고
 const REWARD_AD_ID = 'ca-app-pub-9833499589161859/2415476895'
 const REWARD_LIFE_AD_ID = 'ca-app-pub-9833499589161859/5159566446'
+// iOS 운영용 광고
+
+// const IOS_REWARD_AD_ID = 'ca-app-pub-9833499589161859/3561247031'
+
+// const IOS_REWARD_LIFE_AD_ID = 'ca-app-pub-9833499589161859/2375498730'
+
+// iOS 테스트 광고
+
+const IOS_REWARD_AD_ID = 'ca-app-pub-3940256099942544/1712485313'
+
+const IOS_REWARD_LIFE_AD_ID = 'ca-app-pub-3940256099942544/1712485313'
 
 // SNS 로그인 기능 활성화 여부
 
@@ -780,6 +790,28 @@ function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
 
 
 export default function CineClue() {
+
+  // iOS AdMob SDK 초기화
+
+useEffect(() => {
+
+  if (Capacitor.getPlatform() !== 'ios') return
+
+  AdMob.initialize()
+
+    .then(() => {
+
+      console.log('[AdMob iOS] 초기화 성공')
+
+    })
+
+    .catch(error => {
+
+      console.error('[AdMob iOS] 초기화 실패', error?.message)
+
+    })
+
+}, [])
   const [developerOpen, setDeveloperOpen] = useState(false)
 
 const [retryCount, setRetryCount] = useState(0)
@@ -3925,7 +3957,11 @@ useEffect(() => {
         )
 
         await AdMob.prepareRewardVideoAd({
-          adId: REWARD_AD_ID
+          adId: Capacitor.getPlatform() === 'ios'
+
+            ? IOS_REWARD_AD_ID
+
+            : REWARD_AD_ID
         })
 
         setIsPreparingAd(false)
@@ -3933,8 +3969,13 @@ useEffect(() => {
         await AdMob.showRewardVideoAd()
 
       } catch (error) {
+
+        console.error('[AdMob Error]', JSON.stringify(error), error?.message)
+
         showAppToast('광고를 불러오지 못했습니다')
+
         finish(false)
+
       }
     })
   }
@@ -3981,7 +4022,11 @@ async function showRewardedLifeAd() {
       )
 
       await AdMob.prepareRewardVideoAd({
-        adId: REWARD_LIFE_AD_ID
+        adId: Capacitor.getPlatform() === 'ios'
+
+        ? IOS_REWARD_LIFE_AD_ID
+
+        : REWARD_LIFE_AD_ID
       })
 
       setIsPreparingLifeAd(false)
@@ -3989,9 +4034,14 @@ async function showRewardedLifeAd() {
       await AdMob.showRewardVideoAd()
 
     } catch (error) {
-      showAppToast('광고를 불러오지 못했습니다')
-      finish(false)
-    }
+
+  console.error('[AdMob Error]', JSON.stringify(error), error?.message)
+
+  showAppToast('광고를 불러오지 못했습니다')
+
+  finish(false)
+
+}
   })
 }
 
@@ -3999,7 +4049,7 @@ async function handleShowAnswers() {
   const hiddenMovies = results.filter(r => r.correct !== true && r.id != null && !showAnswers.includes(r.id))
   if (!hiddenMovies.length || isAdShowingRef.current) return
   try {
-    if (!isAndroidApp) {
+    if (!Capacitor.isNativePlatform()) {
       showAppToast('웹 이용은 준비 중입니다')
       return
     }
@@ -6416,13 +6466,27 @@ useEffect(() => {
               }}
             >
               <iframe
+
                 width="100%"
+
                 height="100%"
-                src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+
+                src={
+                  Capacitor.getPlatform() === 'ios'
+                    ? `https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailerKey)}`
+                    : `https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0&modestbranding=1&playsinline=1`
+                }
+
                 title="YouTube player"
+
                 frameBorder="0"
+
+                referrerPolicy="strict-origin-when-cross-origin"
+
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+
                 allowFullScreen
+
               />
             </div>
           </div>
