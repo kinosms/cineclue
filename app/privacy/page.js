@@ -77,7 +77,7 @@ export default function PrivacyPage() {
         <p>이용자는 언제든지 개인정보 삭제를 요청할 수 있습니다.</p>
 
         <h2 style={{ fontSize: 20 }}>8. 문의</h2>
-        <p>이메일: kinosms07@gmail.com</p>
+        <p>이메일: cinecluegame@gmail.com</p>
 
         <p style={{ marginTop: 32, color: '#777' }}>
           최종 수정일: 2026-06-12
