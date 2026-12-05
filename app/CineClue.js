@@ -790,6 +790,11 @@ function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
 
 
 export default function CineClue() {
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return
+    document.documentElement.classList.add('native-android')
+    return () => document.documentElement.classList.remove('native-android')
+  }, [])
 
   // iOS AdMob SDK 초기화
 

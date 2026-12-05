@@ -408,7 +408,7 @@ const sortedRanking = [...patchedRanking].sort(
 
           flexDirection: 'column',
 
-          padding: 'calc(12px + var(--safe-top, 0px)) 0 8px',
+          padding: 'calc(12px + var(--safe-top, 0px) + var(--android-top, 0px)) 0 8px',
 
           position: 'relative',
 

@@ -331,6 +331,9 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
         height: '100dvh',
 
+        paddingTop: developerMode ? 'var(--android-top, 0px)' : 0,
+        boxSizing: 'border-box',
+
         overflow: 'hidden',
 
         WebkitOverflowScrolling: 'touch',
@@ -383,11 +386,13 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
         )}
 
         {/* 헤더 영역 */}
-        <div style={{
+        <div className="quiz-safe-header" style={{
           background: skin.colors.headerBg,
           borderBottom: skin.colors.headerBorder,
           backdropFilter: skin.colors.headerBlur,
-          padding: '14px 20px 10px',
+          padding: developerMode
+            ? '14px 20px 10px'
+            : 'calc(14px + var(--android-top, 0px)) 20px 10px',
           flexShrink: 0,
           position: 'relative',
           zIndex: 20

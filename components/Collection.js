@@ -239,7 +239,7 @@ export default function Collection(props) {
 
     return (
 
-      <div
+      <div className={onClose ? undefined : "collection-loading-safe"}
 
         style={{
 
@@ -284,7 +284,7 @@ export default function Collection(props) {
   const visiblePosters = posters.slice(start, end)
 
   return (
-    <div
+    <div className={onClose ? undefined : "collection-safe-background"}
 
       style={{
 
@@ -346,7 +346,7 @@ export default function Collection(props) {
 
         style={{
 
-          padding: '28px 28px 0',
+          padding: 'calc(28px + var(--android-top, 0px)) 28px 0',
 
           flexShrink: 0,
 
@@ -357,7 +357,7 @@ export default function Collection(props) {
       >
         {/* CLOSE */}
 
-        <div
+        <div className="collection-close"
 
           onClick={() => {
 

@@ -418,9 +418,9 @@ input { font-family: inherit; outline: none; }
 
 html.native-ios {
 
-  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
 
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 
 }
 
@@ -450,4 +450,51 @@ html.native-ios .app-inner:has(.result-screen) > div > div {
 
   min-height: 0 !important;
 
+}
+
+/* Android edge-to-edge status bar; independent of iOS safe area. */
+html.native-android {
+  --android-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --android-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+
+/* iOS: paint the full viewport; keep safe-area spacing inside each screen. */
+html.native-ios .app-inner:has([aria-hidden="false"] > .mode-safe-background),
+html.native-ios .app-inner:has(.quiz-screen),
+html.native-ios .app-inner:has(.result-screen),
+html.native-ios .app-inner:has(.collection-safe-background),
+html.native-ios .app-inner:has(.collection-loading-safe) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+html.native-ios .mode-safe-background {
+  height: 100dvh !important;
+  padding-top: calc(20px + var(--safe-top)) !important;
+  padding-bottom: var(--safe-bottom) !important;
+}
+html.native-ios .quiz-screen {
+  padding-bottom: var(--safe-bottom) !important;
+}
+html.native-ios .quiz-safe-header {
+  padding-top: calc(14px + var(--safe-top)) !important;
+}
+html.native-ios .result-screen {
+  height: 100dvh !important;
+  /* Apply the iOS top safe area once. */
+  padding-top: calc(12px + var(--safe-top)) !important;
+  padding-bottom: calc(8px + var(--safe-bottom)) !important;
+}
+html.native-ios .collection-safe-background {
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+
+/* iOS collection: full-screen loading and safe close control. */
+html.native-ios .collection-loading-safe {
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+html.native-ios .collection-safe-background .collection-close {
+  top: calc(24px + var(--safe-top)) !important;
 }

@@ -267,7 +267,7 @@ async function handleModeStart(m) {
 
       `}</style>
 
-      <div style={{
+      <div className="mode-safe-background" style={{
 
         width: '100%',
 
@@ -286,7 +286,7 @@ async function handleModeStart(m) {
 
         flexDirection: 'column',
 
-        padding: '20px 0 0',
+        padding: 'calc(20px + var(--android-top, 0px)) 0 0',
 
         boxSizing: 'border-box',
 
@@ -508,7 +508,7 @@ async function handleModeStart(m) {
   alignItems: 'center',
   gap: 6,
   position: 'relative',
-  zIndex: 30,
+  zIndex: 10,
   marginBottom: 6,
   flexShrink: 0
 }}>
@@ -521,9 +521,9 @@ async function handleModeStart(m) {
     }}
     style={{
       position: 'relative',
-      width: 56,
+      width: 72,
       flexShrink: 0,
-      height: 22,
+      height: 34,
       boxSizing: 'border-box',
       borderRadius: 999,
       border: '1px solid #89909A',
@@ -541,10 +541,10 @@ async function handleModeStart(m) {
     {/* 슬라이딩 버튼 */}
     <span style={{
       position: 'absolute',
-      left: modeColumns === 3 ? 2 : 28,
+      left: modeColumns === 3 ? 2 : 36,
       top: 2,
-      width: 24,
-      height: 16,
+      width: 32,
+      height: 28,
       borderRadius: 999,
       background: 'linear-gradient(180deg, #FFFFFF, #F0EDF5)',
 
@@ -554,8 +554,8 @@ async function handleModeStart(m) {
 
     {/* 그리드 아이콘 */}
     <svg
-      width="12"
-      height="12"
+      width="15"
+      height="15"
       viewBox="0 0 16 16"
       fill={modeColumns === 1 ? '#374151' : '#513f57'}
       style={{ zIndex: 1 }}
@@ -568,8 +568,8 @@ async function handleModeStart(m) {
 
     {/* 1열 아이콘 */}
     <svg
-      width="12"
-      height="12"
+      width="15"
+      height="15"
       viewBox="0 0 16 16"
       fill={modeColumns === 1 ? '#25282D' : '#9298A0'}
       style={{ zIndex: 1 }}
@@ -581,7 +581,7 @@ async function handleModeStart(m) {
   </button>
 </div>
           {/* 게임모드 스크롤 영역 */}
-          <div style={{
+          <div data-movie-mode-area style={{
             flex: '1 1 0px',
             minHeight: 0,
             height: 0,
