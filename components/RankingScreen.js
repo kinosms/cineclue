@@ -25,9 +25,10 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
   })
   const renderPosterCount = count => <span style={{whiteSpace:'nowrap',...posterDecoration(count)}}>{Number(count || 0).toLocaleString()}개</span>
   const collectionButton = r => {
-    const allowed = r?.collection_shared === true || String(r?.user_id) === String(authUser?.id)
-    return <button disabled={!allowed} onClick={() => { playSound('click'); onOpenCollection?.(r) }} style={{height:24,minWidth:76,border:0,borderRadius:4,fontSize:'0.6rem',fontWeight:800,background:allowed?'#80551f':'#d8d2c7',color:allowed?'#fff5df':'#655d50',cursor:allowed?'pointer':'default',whiteSpace:'nowrap'}}>{allowed?'컬렉션 보기':'비공개'}</button>
+    if (!r || !authUser || String(r.user_id) === String(authUser.id) || r.collection_shared !== true) return null
+    return <button onClick={() => { playSound('click'); onOpenCollection?.(r) }} style={{height:16,padding:'0 3px',border:0,borderRadius:3,fontSize:'0.48rem',fontWeight:700,background:'#80551f',color:'#fff5df',cursor:'pointer',whiteSpace:'nowrap'}}>컬렉션 보러가기</button>
   }
+  const renderTrophies = r => <span style={{display:'flex',alignItems:'center',gap:3,fontSize:'0.7rem',fontWeight:700}}><img src="/icons/trophy_score.webp" alt="트로피" style={{width:17,height:17,objectFit:'contain'}}/>{Number(r?.trophy_count || 0).toLocaleString()}개</span>
   const sorted = [...(ranking || [])].map(r => String(r.user_id) === String(currentUser?.userId) ? {...r, score: displayScore ?? r.score} : r).filter(r => !isCollection || Number(r.poster_count) > 0).sort((a,b) =>
     (isCollection ? Number(b.poster_count || 0) - Number(a.poster_count || 0) : Number(b.score || 0) - Number(a.score || 0)) ||
     (Date.parse(b.last_played || '') || 0) - (Date.parse(a.last_played || '') || 0) || String(a.user_id).localeCompare(String(b.user_id)))
@@ -47,7 +48,8 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const destination = Math.max(0, mine.offsetTop - list.clientHeight / 2 + mine.offsetHeight / 2)
     if (reduced || to > 20 || !mine.animate) { list.scrollTop = destination; return }
-    const distance = firstEntry ? Math.max(66, (Math.min(from, 21) - to) * 66) : (Math.min(from, 21) - to) * 66
+    const rowHeight = mine.offsetHeight || 66
+    const distance = firstEntry ? Math.max(rowHeight, (Math.min(from, 21) - to) * rowHeight) : (Math.min(from, 21) - to) * rowHeight
     const startScroll = Math.max(0, destination + distance)
     list.scrollTop = startScroll
     const actualStart = list.scrollTop
@@ -196,11 +198,11 @@ list.querySelectorAll('[data-rank-row]').forEach(el => {
   if (n > to && n <= from) {
     animations.push(el.animate([
       {
-        transform: 'translateY(-66px)',
+        transform: `translateY(-${el.offsetHeight || 66}px)`,
         offset: 0
       },
       {
-        transform: 'translateY(-66px)',
+        transform: `translateY(-${el.offsetHeight || 66}px)`,
         offset: .08,
         easing: 'cubic-bezier(.42,0,.25,1)'
       },
@@ -500,10 +502,8 @@ return () => {
                         const isAnimated = false
 
                         return (
+                          <div key={r?.user_id || i} data-rank-row={r?.rank} data-rank-me={isMe ? "true" : undefined} style={{position:"relative"}}>
                           <div
-                            key={r?.user_id || i}
-                            data-rank-row={r?.rank}
-                            data-rank-me={isMe ? "true" : undefined}
                             style={{
 
                             position: 'relative',
@@ -536,7 +536,7 @@ return () => {
 
                               : 'none',
 
-                            padding: '10px 8px',
+                            padding: isCollection ? '3px 8px' : '10px 8px',
 
                             marginBottom: 0,
 
@@ -623,8 +623,12 @@ return () => {
   {r ? (
   <div style={{
   position: 'relative',
-  width: 28,
-  height: 28,
+  width: isCollection ? 64 : 28,
+  height: isCollection ? 'auto' : 28,
+  display: isCollection ? 'flex' : 'block',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 2,
   flexShrink: 0
   }}>
 
@@ -660,6 +664,7 @@ return () => {
       size={40}
     />
   </div>
+  {isCollection && collectionButton(r)}
 
   </div>
   ) : (
@@ -675,7 +680,7 @@ return () => {
   <div style={{
   flex: 1,
   minWidth: 0,
-  marginLeft: 15,
+  marginLeft: isCollection ? 0 : 15,
   }}>
   <div style={{
   fontSize:
@@ -811,7 +816,7 @@ return () => {
               </div>
 
               {/* 최고 연속 정답 기록 */}
-              {isCollection && collectionButton(r)}
+              {isCollection && renderTrophies(r)}
               {!isCollection && Number(r?.max_streak || 0) > 0 && (
                 <div style={{
                   width: 55,
@@ -901,6 +906,7 @@ return () => {
                                     )}
 
                                   </div>
+                          </div>
                           </div>
                         )
                       })}
@@ -1006,7 +1012,7 @@ return () => {
                             </div>
 
                             {/* 내 최고 연속 정답 기록 */}
-                            {isCollection && collectionButton(myRankData)}
+                            {isCollection && renderTrophies(myRankData)}
 
                             <div style={{
 

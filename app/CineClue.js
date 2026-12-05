@@ -18,7 +18,7 @@ import ResultScreen from '../components/ResultScreen'
 import RankingScreen from '../components/RankingScreen'
 import CastingQuiz from '../components/CastingQuiz'
 import Collection from '../components/Collection'
-import TrophyScreen, { trophyCount } from '../components/TrophyScreen'
+import TrophyScreen from '../components/TrophyScreen'
 import MovieFlipCard from '../components/MovieFlipCard'
 import ProfileModal from '../components/ProfileModal'
 import { Capacitor } from '@capacitor/core'
@@ -417,7 +417,7 @@ async function getProfileStats(supabase, userId) {
 
 async function readProfileStats(supabase, userId) {
   const { data, error } = await safeQuery(
-    supabase.rpc('cineclue_profile_stats', { p_user_id: String(userId) }),
+    supabase.rpc('cineclue_profile_stats_v2', { p_user_id: String(userId) }),
     'load profile stats'
   )
   if (error) throw error
@@ -1666,14 +1666,14 @@ function restoreAppSnapshot(options = {}) {
     if (!userId || screen !== 'grade') return
     let active = true
     const controller = new AbortController()
-    setTrophyData({ userId, rows: [], status: 'loading' })
+    setTrophyData(prev => prev.userId === userId && prev.status === 'ready' ? prev : { userId, rows: [], status: 'loading' })
     const timer = setTimeout(() => controller.abort(), 5000)
     async function loadTrophies() {
       try {
-        const { data, error } = await supabase.rpc('cineclue_trophy_missions').abortSignal(controller.signal)
+        const { data, error } = await supabase.rpc('cineclue_trophy_missions_v2').abortSignal(controller.signal)
         if (error) throw error
-        if (!Array.isArray(data)) throw new Error('Invalid trophy response')
-        if (active) setTrophyData({ userId, rows: data, status: 'ready' })
+        if (!Array.isArray(data?.missions) || !Array.isArray(data?.unlocked_modes)) throw new Error('Invalid trophy response')
+        if (active) setTrophyData({ userId, rows: data.missions, total: data.total_trophies, unlocked: data.unlocked_modes, status: 'ready' })
       } catch (error) {
         if (active) setTrophyData({ userId, rows: [], status: 'error' })
       } finally { clearTimeout(timer) }
@@ -2064,7 +2064,7 @@ function confirmLevelTitle() {
       if (request !== rankingRequestRef.current) return
       const rows = []
       for (let offset = 0; ; offset += 500) {
-        const { data, error } = await safeQuery(supabase.rpc('cineclue_shared_ranking').range(offset, offset + 499), 'full ranking')
+        const { data, error } = await safeQuery(supabase.rpc('cineclue_shared_ranking_v2').range(offset, offset + 499), 'full ranking')
         if (error) throw error
         rows.push(...data)
         if (data.length < 500) break
@@ -3623,6 +3623,39 @@ useEffect(() => {
     } finally { clearTimeout(timer) }
   }
 
+  // Home movie lookup: no collection or gameplay writes.
+  async function openSearchMovie(id, signal) {
+    const { data: movie, error } = await supabase.from('movies')
+      .select('*').eq('id', id).abortSignal(signal).single()
+    if (error || !movie || signal.aborted) throw error || new Error('Movie unavailable')
+    const card = {
+      ...movie,
+      credits: movie.tmdb_credits || movie.credits || null,
+      production_countries: movie.tmdb_production_countries || movie.production_countries || [],
+      genres: Array.isArray(movie.genres) ? movie.genres : [],
+      youtubeKey: movie.youtube_key || movie.youtubeKey || null
+    }
+    const urls = [card.poster_path ? `https://image.tmdb.org/t/p/w500${card.poster_path}` : '/no_poster.webp',
+      card.backdrop_path ? `https://image.tmdb.org/t/p/w780${card.backdrop_path}` : null].filter(Boolean)
+    const warm = url => new Promise(resolve => {
+      const img = new Image()
+      const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); img.onload = img.onerror = null; resolve() }
+      const timer = setTimeout(done, 2500)
+      signal.addEventListener('abort', done, { once: true })
+      img.onload = img.onerror = done
+      img.src = url
+    })
+    const [providers] = await Promise.all([
+      preloadRoundProviders(card.tmdb_id, card.tmdb_media_type),
+      Promise.all(urls.map(warm))
+    ])
+    if (signal.aborted) return
+    setWatchProviders(providers)
+    setMovieCard(card)
+    setMovieCardFlipped(false)
+    setShowMovieCard(true)
+  }
+
   async function loadMovieDetail(movie) {
     setShowRecommendModal(false)
 
@@ -4112,6 +4145,8 @@ async function handleShowAnswers() {
         quizMode
       })
 
+      profileVersionsRef.current.set(userId, (profileVersionsRef.current.get(userId) || 0) + 1)
+      setTrophyRetry(v => v + 1)
       const data = await loadRanking({ supabase })
       setRanking(data)
     }
@@ -6047,6 +6082,9 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          movieSearchClient={supabase}
+          movieSearchNormalize={normalize}
+          onSearchMovie={openSearchMovie}
           onOpenDeveloper={() => setDeveloperOpen(true)}
           resetRecords={resetRecords}
           resetBusy={resetBusy}
@@ -6065,7 +6103,10 @@ useEffect(() => {
 
           onOpenRanking={() => openRanking('grade')}
           onOpenTrophy={() => setShowTrophy(true)}
-          earnedTrophyCount={trophyReady ? trophyCount(trophyData.rows) : null}
+          earnedTrophyCount={trophyReady ? trophyData.total : null}
+          unlockedModes={trophyReady ? trophyData.unlocked : []}
+          trophyReady={trophyReady}
+          retryTrophies={() => setTrophyRetry(v => v + 1)}
 
           playClick={playClick}
 
@@ -6369,7 +6410,7 @@ useEffect(() => {
       {sharedCollection && rankingOrigin && <div style={{position:'fixed',inset:0,zIndex:101,background:'#242628',display:'flex',justifyContent:'center'}}><div style={{width:'100%',maxWidth:480}}><Collection networkBlocked={networkBlocked} onLoadFailure={handleCollectionFailure} key={sharedCollection.user_id} authUser={authUser} supabase={supabase} collectionTargetUserId={sharedCollection.user_id} collectionOwnerName={sharedCollection.nickname} onClose={() => setSharedCollection(null)} setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped} setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders} setWatchProviders={setWatchProviders}/></div></div>}
 
       {showTrophy && screen === 'grade' && authUser && (
-        <TrophyScreen onClose={() => setShowTrophy(false)} rows={trophyReady ? trophyData.rows : []} status={trophyData.userId === authUser.id ? trophyData.status : 'loading'} onRetry={() => setTrophyRetry(v => v + 1)}
+        <TrophyScreen totalTrophies={trophyReady ? trophyData.total : 0} onClose={() => setShowTrophy(false)} rows={trophyReady ? trophyData.rows : []} status={trophyData.userId === authUser.id ? trophyData.status : 'loading'} onRetry={() => setTrophyRetry(v => v + 1)}
           supabase={supabase} authUser={authUser} showMovieCard={showMovieCard}
           setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped}
           setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders}
@@ -6513,7 +6554,7 @@ useEffect(() => {
         setMovieCardFlipped={setMovieCardFlipped}
 
         profileUser={isHomeProfile ? currentUser : profileUser}
-        profileStats={isHomeProfile ? homeProfileStats : profileStats}
+        profileStats={isHomeProfile && trophyReady && homeProfileStats ? {...homeProfileStats, totalTrophies: trophyData.total} : isHomeProfile ? homeProfileStats : profileStats}
 
         animateStats={isHomeProfile ? !!homeProfileStats : animateStats}
 

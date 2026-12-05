@@ -741,6 +741,7 @@ if (!showProfile) return null
                           </div>
                         </div>
 
+                      <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:6,marginBottom:10,fontWeight:800,color:'#80551f',fontSize:14}}><img src="/icons/trophy.webp" alt="" style={{width:26,height:26,objectFit:'contain'}}/>트로피 {profileStats?.totalTrophies == null ? '–' : Number(profileStats.totalTrophies).toLocaleString()}개</div>
                       {/* 그래프 영역 */}
                       <div style={{
                         display: 'grid',

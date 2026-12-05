@@ -3,6 +3,7 @@ import { playSound } from '../library/audioManager'
 import SettingsMenu from './SettingsMenu'
 import { useRef, useState } from 'react'
 import ModeEffects from './ModeEffects'
+import MovieSearch from './MovieSearch'
 
 export default function ModeScreen(props) {
 
@@ -42,8 +43,8 @@ export default function ModeScreen(props) {
     hasNewLevelTitle,
     onOpenRanking,
     onOpenTrophy,
-    earnedTrophyCount,
-    onOpenDeveloper
+    earnedTrophyCount, unlockedModes = [], trophyReady, retryTrophies,
+    onOpenDeveloper, movieSearchClient, movieSearchNormalize, onSearchMovie
   } = props
 
   const startingRef = useRef(false)
@@ -168,6 +169,8 @@ const menuBadgeStyle = {
 
 }
 
+const attendanceDays = key => ['horror','hk','sf'].includes(key) ? 3 : ['action','romance','comedy'].includes(key) ? 10 : 0
+const attendanceLocked = key => attendanceDays(key) > 0 && !unlockedModes.includes(key)
 async function handleModeStart(m) {
 
   if (loading || startingRef.current) return
@@ -180,6 +183,12 @@ async function handleModeStart(m) {
 
   }
 
+  if (attendanceLocked(m.key)) {
+    if (!authUser) showAppToast('로그인 후 이용 가능합니다')
+    else if (!trophyReady) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다. 다시 시도해 주세요.') }
+    else showAppToast('출석 미션을 달성하세요.')
+    return
+  }
   startingRef.current = true
 
   try {
@@ -496,9 +505,14 @@ async function handleModeStart(m) {
 <div style={{
   display: 'flex',
   justifyContent: 'flex-end',
+  alignItems: 'center',
+  gap: 6,
+  position: 'relative',
+  zIndex: 30,
   marginBottom: 6,
   flexShrink: 0
 }}>
+  <MovieSearch supabase={movieSearchClient} normalize={movieSearchNormalize} onOpenMovie={onSearchMovie} active={screen === 'grade'} />
   <button
     aria-label={modeColumns === 3 ? '1열로 변경' : '3열로 변경'}
     onClick={() => {
@@ -508,6 +522,7 @@ async function handleModeStart(m) {
     style={{
       position: 'relative',
       width: 56,
+      flexShrink: 0,
       height: 22,
       boxSizing: 'border-box',
       borderRadius: 999,
@@ -586,7 +601,7 @@ async function handleModeStart(m) {
             }}>
 
               {[...THEME_MODES, ...ERA_MODES].map(m => {
-                const locked = isGuestLocked(m)
+                const locked = isGuestLocked(m) || attendanceLocked(m.key)
                 const stats = modeStats[m.key]
 
                 return (
@@ -609,9 +624,7 @@ async function handleModeStart(m) {
 
                     cursor: loading ? 'default' : 'pointer',
 
-                    opacity: locked ? 0.35 : 1,
-
-                    filter: locked ? 'grayscale(1)' : 'none',
+                    opacity: 1,
 
                     padding: 0,
 
@@ -632,16 +645,18 @@ async function handleModeStart(m) {
                         width: '100%',
                         height: '100%',
                         objectFit: 'contain',
+                        filter: locked ? 'grayscale(1) brightness(.38)' : 'none',
                         display: 'block'
                       }}
                     />
                     <ModeEffects
                       modeKey={m.key}
-                      active={screen === 'grade'}
+                      active={screen === 'grade' && !locked}
                   />
 
+                  {locked && <span aria-hidden="true" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,pointerEvents:'none'}}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" style={{opacity:0.6,filter:'drop-shadow(0 1px 2px #000)'}}><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span>}
                   {/* 모드별 플레이 통계 */}
-                  {stats?.playedMovies > 0 && (
+                  {!locked && stats?.playedMovies > 0 && (
                       <div style={{
                         position: 'absolute',
                         top: modeColumns === 3 ? 3 : 14,
