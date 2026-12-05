@@ -3991,11 +3991,15 @@ useEffect(() => {
         )
 
         await AdMob.prepareRewardVideoAd({
+
           adId: Capacitor.getPlatform() === 'ios'
 
             ? IOS_REWARD_AD_ID
 
-            : REWARD_AD_ID
+            : REWARD_AD_ID,
+
+          npa: Capacitor.getPlatform() === 'ios'
+
         })
 
         setIsPreparingAd(false)
@@ -4057,10 +4061,9 @@ async function showRewardedLifeAd() {
 
       await AdMob.prepareRewardVideoAd({
         adId: Capacitor.getPlatform() === 'ios'
-
-        ? IOS_REWARD_LIFE_AD_ID
-
-        : REWARD_LIFE_AD_ID
+          ? IOS_REWARD_LIFE_AD_ID
+          : REWARD_LIFE_AD_ID,
+        npa: Capacitor.getPlatform() === 'ios'
       })
 
       setIsPreparingLifeAd(false)
