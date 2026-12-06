@@ -284,7 +284,7 @@ export default function Collection(props) {
   const visiblePosters = posters.slice(start, end)
 
   return (
-    <div className={onClose ? undefined : "collection-safe-background"}
+    <div className={onClose ? "shared-collection-safe" : "collection-safe-background"}
 
       style={{
 
@@ -319,6 +319,15 @@ export default function Collection(props) {
             >
 
         <style>{`
+
+        html.native-ios .shared-collection-safe {
+          box-sizing: border-box;
+          padding-top: env(safe-area-inset-top, 0px);
+        }
+
+        html.native-ios .shared-collection-safe .collection-close {
+          top: calc(24px + env(safe-area-inset-top, 0px)) !important;
+        }
 
         @keyframes collectionBgFlow {
 
