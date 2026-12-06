@@ -43,7 +43,7 @@ export default function ModeScreen(props) {
     hasNewLevelTitle,
     onOpenRanking,
     onOpenTrophy,
-    earnedTrophyCount, unlockedModes = [], trophyReady, retryTrophies,
+    earnedTrophyCount, hasNewTrophy, unlockedModes = [], trophyReady, retryTrophies,
     onOpenDeveloper, movieSearchClient, movieSearchNormalize, onSearchMovie
   } = props
 
@@ -435,7 +435,7 @@ async function handleModeStart(m) {
   >
     <div style={menuNotificationIconWrap}>
       <img src="/icons/trophy.webp" alt="" style={menuIconStyle} />
-      {authUser && Number(earnedTrophyCount) > 0 && (
+      {authUser && hasNewTrophy && (
         <span style={menuNotificationStyle} />
       )}
     </div>

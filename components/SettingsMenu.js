@@ -31,10 +31,8 @@ export default function SettingsMenu(props) {
     largeIcon = false
   } = props
 
-  const [resetCollection, setResetCollection] = useState(false)
-  const [resetPoints, setResetPoints] = useState(false)
   const [resetConfirm, setResetConfirm] = useState(false)
-  useEffect(() => { setResetCollection(false); setResetPoints(false); setResetConfirm(false) }, [settingsPage])
+  useEffect(() => { setResetConfirm(false) }, [settingsPage, showSettings])
   const [vibrationOn, setVibrationOn] = useState(true)
   useEffect(() => {
     setVibrationOn(localStorage.getItem('cineclue_vibration') !== 'off')
@@ -590,128 +588,12 @@ export default function SettingsMenu(props) {
                     포스터 공유를 OFF로 설정해도
                     랭킹에는 개수가 표시됩니다.
                   </p>
-                  {resetRecords && <div style={{
-
-                    borderTop:'1px solid #d9c7a4',
-
-                    paddingTop:12,
-
-                    marginTop:12
-
-                  }}>
-                    <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    marginBottom: 12
-                  }}>
-                    <span style={{
-                      fontSize: '1rem',
-                      fontWeight: 800,
-                      color: '#33271b',
-                      flexShrink: 0
-                    }}>
-                      초기화
-                    </span>
-
-                    <span style={{
-                      fontSize: 10,
-                      fontWeight: 400,
-                      color: '#685b49'
-                    }}>
-                      닉네임과 생명은 유지됩니다
-                    </span>
-                  </div>
-
-<div style={{
-  display: 'grid',
-  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-  gap: 6,
-  marginBottom: 14
-}}>
-  {[
-    {
-      label: '포스터컬렉션 삭제',
-      checked: resetCollection,
-      change: setResetCollection
-    },
-    {
-      label: '퀴즈점수 삭제',
-      checked: resetPoints,
-      change: setResetPoints
-    }
-  ].map(item => (
-    <label
-      key={item.label}
-      style={{
-        width: '100%',
-        height: 64,
-        minWidth: 0,
-        boxSizing: 'border-box',
-        padding: '9px 1px',
-        border: item.checked
-          ? '2px solid #D32F2F'
-          : '1px solid #d6bd8c',
-        borderRadius: 8,
-        background: item.checked
-          ? '#FCE4E4'
-          : '#fffaf0',
-        color: item.checked
-          ? '#C62828'
-          : '#33271b',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 7,
-        cursor: resetBusy || resetConfirm
-          ? 'default'
-          : 'pointer',
-        transition: 'all 0.15s ease'
-      }}
-    >
-
-      <span style={{
-        fontSize: 11,
-        fontWeight: 800,
-        whiteSpace: 'nowrap'
-      }}>
-        {item.label}
-      </span>
-
-      <input
-        type="checkbox"
-        disabled={resetBusy || resetConfirm}
-        checked={item.checked}
-        onChange={e => {
-          playSound('click')
-          item.change(e.target.checked)
-        }}
-        style={{
-          width: 16,
-          height: 16,
-          accentColor: '#D32F2F',
-          margin: 0,
-          cursor: resetBusy || resetConfirm
-            ? 'default'
-            : 'pointer'
-        }}
-      />
-    </label>
-  ))}
-</div>
-
-<p style={{
-  fontSize: 11,
-  fontWeight: 700,
-  lineHeight: 1.6,
-  color: '#FF0000',
-  margin: '6px 0 14px'
-}}>
-  ⚠️ 삭제된 기록은 복구할 수 없습니다
-</p>
-                    {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 { [resetCollection && '컬렉션', resetPoints && '점수'].filter(Boolean).join(' 및 ') } 기록을 삭제할까요?</p>}
-                    <button disabled={resetBusy || (!resetCollection && !resetPoints)} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords({collection:resetCollection,points:resetPoints})}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy || (!resetCollection && !resetPoints) ? .45 : 1}}>{resetBusy?'초기화 중…':resetConfirm?'삭제 확정':'초기화'}</button>
+                  {resetRecords && <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
+                    <div style={{fontSize:'1rem',fontWeight:800,color:'#33271b',marginBottom:12}}>계정 삭제 및 초기화</div>
+                    <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>수집한 포스터, 점수, 트로피, 닉네임, 생명 등 모든 게임 기록과 계정 정보가 삭제됩니다.</p>
+                    <p style={{fontSize:11,fontWeight:700,lineHeight:1.6,color:'#D32F2F',margin:'6px 0 14px'}}>⚠️ 삭제된 정보는 복구할 수 없습니다.</p>
+                    {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 계정과 모든 게임 기록을 삭제할까요?</p>}
+                    <button disabled={resetBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'계정 삭제'}</button>
                     {resetConfirm && <button disabled={resetBusy} onClick={()=>setResetConfirm(false)} style={{width:'100%',padding:8,marginTop:6}}>취소</button>}
                   </div>}
 

@@ -2,7 +2,7 @@
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { useState, useEffect, useRef } from 'react'
-import { saveOnce, restorePendingWrites } from '../library/pendingWrites'
+import { saveOnce, restorePendingWrites, pausePendingWrites, resumePendingWrites, discardPendingWrites } from '../library/pendingWrites'
 import NetworkOverlay from '../components/NetworkOverlay'
 import { watchNetwork, monitoredFetch, networkFailed, markNetworkFailure } from '../library/networkManager'
 import { createClient } from '@supabase/supabase-js'
@@ -1683,6 +1683,23 @@ function restoreAppSnapshot(options = {}) {
     return () => { active = false; clearTimeout(timer); controller.abort() }
   }, [authUser?.id, screen, posterCount, showTrophy, trophyRetry])
   const trophyReady = trophyData.userId === authUser?.id && trophyData.status === 'ready'
+  const trophyStorageKey = authUser?.id ? `cineclue_seen_trophies_${authUser.id}` : null
+  const [seenTrophies, setSeenTrophies] = useState(null)
+  useEffect(() => {
+    if (!trophyStorageKey) { setSeenTrophies(null); return }
+    let count = 0
+    try { count = Number(localStorage.getItem(trophyStorageKey) || 0) || 0 } catch {}
+    setSeenTrophies({ key: trophyStorageKey, count })
+  }, [trophyStorageKey])
+  const trophyTotal = Number(trophyData.total)
+  const hasNewTrophy = !!trophyStorageKey && trophyReady && Number.isFinite(trophyTotal) &&
+    seenTrophies?.key === trophyStorageKey && trophyTotal > seenTrophies.count
+  useEffect(() => {
+    if (!showTrophy || screen !== 'grade' || !trophyReady || !trophyStorageKey || !Number.isFinite(trophyTotal)) return
+    try { localStorage.setItem(trophyStorageKey, String(trophyTotal)) } catch {}
+    setSeenTrophies({ key: trophyStorageKey, count: trophyTotal })
+  }, [showTrophy, screen, trophyReady, trophyStorageKey, trophyTotal])
+
 
 
   const [castingQuiz, setCastingQuiz] = useState(null)
@@ -1950,37 +1967,57 @@ function confirmLevelTitle() {
   const [resetVersion, setResetVersion] = useState(0)
   const [resetBusy, setResetBusy] = useState(false)
   const resetLock = useRef(false)
-  async function resetRecords({ collection, points }) {
-    if (resetLock.current || screen !== 'grade' || !currentUser || !authUser?.id || (!collection && !points)) return false
+  async function resetRecords() {
+    if (resetLock.current || screen !== 'grade' || !currentUser || !authUser?.id) return false
+    const id = authUser.id
     resetLock.current = true
     setResetBusy(true)
+    let deleted = false
     try {
-      const id = authUser.id
-      await saveOnce(supabase, id, 'reset_records', { collection, points })
-      if (collection) { setPosterCount(0); collectionRoundRef.current = null; setCollectionRankRise(null) }
-      if (points) {
-        setUsers(prev => prev.map(u => u.userId === id ? {...u, score: 0, max_streak: 0} : u))
-        setScore(0); setRoundStartScore(0); setDisplayScore(0)
-        setResults([]); setComboStreak(0); setCrazyStreak(0)
-        setModeStats({}); setProfileStats(null); setProfileCache(null)
-        profileCacheRef.current.delete(id)
-        profileVersionsRef.current.set(id, (profileVersionsRef.current.get(id) || 0) + 1)
-        localStorage.setItem(`cineclue_seen_level_${id}`, '1')
-        setLastSeenLevel(1)
-        setResetVersion(v => v + 1)
-        refreshHomeProfile(id).catch(console.error)
-      }
-      localStorage.removeItem('cineclue_app_snapshot')
-      localStorage.removeItem('cineclue_current_session')
-      setRanking([]); setFullRanking([]); setRankRise(null)
-      setSettingsPage(null); setShowSettings(false)
-      showAppToast('선택한 기록을 초기화했습니다.')
+      await pausePendingWrites(id)
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError || sessionData?.session?.user?.id !== id) throw new Error('Account changed')
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 30000)
+      try {
+        const { data, error } = await supabase.rpc('cineclue_delete_account').abortSignal(controller.signal)
+        if (error) throw error
+        if (data?.success !== true) throw new Error('Deletion not confirmed')
+        deleted = true
+      } finally { clearTimeout(timer) }
       return true
     } catch (e) {
-      console.error('reset records failed', e)
-      showAppToast('초기화 요청을 완료하지 못했습니다. 연결 상태를 확인해 주세요.')
+      console.error('account deletion failed', e)
+      showAppToast('계정 삭제를 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.')
       return false
-    } finally { resetLock.current = false; setResetBusy(false) }
+    } finally {
+      if (deleted) {
+        isLoggingOutRef.current = true
+        try {
+          discardPendingWrites(id)
+          await supabase.auth.stopAutoRefresh()
+          await Promise.race([
+            supabase.auth.signOut({ scope: 'local' }).catch(console.error),
+            new Promise(resolve => setTimeout(resolve, 3000))
+          ])
+        } finally {
+          // Preserve device-level sound and vibration preferences only.
+          const keep = new Set(['cineclue_bgm','cineclue_sfx','cineclue_vibration'])
+          const authKey = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`
+          for (const key of Object.keys(localStorage)) {
+            if ((key.startsWith('cineclue_') && !keep.has(key)) || key === authKey || key.startsWith(authKey + '-')) localStorage.removeItem(key)
+          }
+          for (const key of Object.keys(sessionStorage)) {
+            if (key.startsWith('cineclue_')) sessionStorage.removeItem(key)
+          }
+          window.location.reload()
+        }
+      } else {
+        resumePendingWrites(id)
+        resetLock.current = false
+        setResetBusy(false)
+      }
+    }
   }
   useEffect(() => {
     if (!supabase || !authUser?.id) {
@@ -6107,6 +6144,7 @@ useEffect(() => {
 
           onOpenRanking={() => openRanking('grade')}
           onOpenTrophy={() => setShowTrophy(true)}
+          hasNewTrophy={hasNewTrophy}
           earnedTrophyCount={trophyReady ? trophyData.total : null}
           unlockedModes={trophyReady ? trophyData.unlocked : []}
           trophyReady={trophyReady}
@@ -6548,7 +6586,7 @@ useEffect(() => {
         CHARS={CHARS}
         onChangeCharacter={charId => updateMyProfile({ charId })}
         onChangeNickname={nickname => updateMyProfile({ nickname })}
-        setShowProfile={isHomeProfile ? () => setSettingsPage(null) : setShowProfile}
+        setShowProfile={isHomeProfile ? () => { if (hasNewLevelTitle) confirmLevelTitle(); setSettingsPage(null) } : setShowProfile}
 
         movieCard={movieCard}
         showMovieCard={showMovieCard}
