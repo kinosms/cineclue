@@ -47,14 +47,14 @@ export default function DeleteAccountPage() {
         </section>
         <footer style={{ borderTop: '1px solid #2b2c30', marginTop: 20, padding: '28px 0', textAlign: 'center', color: '#a1a1aa', fontSize: 13 }}>
           <nav aria-label="하단 메뉴" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '8px 12px' }}>
+            <a href="/terms" style={{ color: '#a1a1aa', textDecoration: 'none', whiteSpace: 'nowrap' }}>서비스 이용약관</a>
+            <span aria-hidden="true">·</span>
             <a href="/privacy" style={{ color: '#a1a1aa', textDecoration: 'none', whiteSpace: 'nowrap' }}>개인정보처리방침</a>
             <span aria-hidden="true">·</span>
             <a href="/delete-account" aria-current="page" style={{ color: '#F5C518', textDecoration: 'none', whiteSpace: 'nowrap' }}>계정 삭제 안내</a>
             <span aria-hidden="true">·</span>
             <a href="/support" style={{ color: '#a1a1aa', textDecoration: 'none', whiteSpace: 'nowrap' }}>고객지원</a>
-            <span aria-hidden="true">·</span>
-            <a href="/" style={{ color: '#a1a1aa', textDecoration: 'none', whiteSpace: 'nowrap' }}>씨네클루 홈</a>
-          </nav>
+            </nav>
           <p style={{ margin: '14px 0 0' }}>© 2026 CineClue. All rights reserved.</p>
         </footer>
       </div>
