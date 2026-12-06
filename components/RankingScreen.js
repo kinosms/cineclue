@@ -3,6 +3,7 @@ import { useState, useRef, useLayoutEffect } from 'react'
 import { playSound } from '../library/audioManager'
 import { getModeSkin } from './ModeSkins'
 import DefaultAnimatedBackground from './DefaultAnimatedBackground'
+import ReportConfirmModal from './ReportConfirmModal'
 export default function RankingScreen({ onOpenCollection, ranking, currentUser, selGrade, displayScore, CHARS, CharAvatar, authUser, showAppToast, setProfileStats, setProfileUser, setAnimateStats, getProfileStats, supabase, setShowProfile, onClose, loading, rankingError, rankRise, collectionRankRise, onCollectionRisePlayed, LEVEL_TITLES = {} }) {
   const isSciFi = selGrade === 'sf'
   const isHorrorParty = selGrade === 'horror'
@@ -13,7 +14,37 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
   const level = Math.floor(Math.max(0, points) / 50000) + 1
   const title = LEVEL_TITLES[Math.min(level, 100)] || ""
   const [rankingTab, setRankingTab] = useState('score')
-  const isCollection = rankingTab === 'collection'
+  const [avatarMenu, setAvatarMenu] = useState(null)
+  const [reportTarget, setReportTarget] = useState(null)
+  const profileBusy = useRef(false)
+  const openProfile = async (r) => {
+    if (profileBusy.current) return
+    profileBusy.current = true
+    setAvatarMenu(null)
+    playSound('click')
+    try {
+      setProfileStats(null)
+      setProfileUser(r)
+      setAnimateStats(false)
+      const profile = await getProfileStats(supabase, r.user_id)
+      setProfileStats(profile)
+      requestAnimationFrame(() => setAnimateStats(true))
+      setShowProfile(true)
+    } catch (error) {
+      showAppToast('프로필을 불러오지 못했습니다.')
+    } finally { profileBusy.current = false }
+  }
+  const submitNicknameReport = async () => {
+    const { data, error } = await supabase.rpc('report_nickname', {
+      p_reported_user_id: reportTarget.user_id,
+      p_reported_nickname: reportTarget.nickname
+    })
+    if (error) throw error
+    if (data !== 'success' && data !== 'already_reported') throw new Error('Unexpected report result')
+    setReportTarget(null)
+    showAppToast(data === 'already_reported' ? '이미 신고한 닉네임입니다.' : '신고가 접수되었습니다.')
+  }
+  const isCollection = rankingTab === 'collection' 
   const myPosterCount = Number((ranking || []).find(r => String(r.user_id) === String(currentUser?.userId))?.poster_count || 0)
   const darkPanel = isSciFi || isHorrorParty
   const posterDecoration = count => ({
@@ -338,7 +369,7 @@ return () => {
       {skin.key === 'default' && <DefaultAnimatedBackground />}
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8,flexShrink:0}}>
         <div style={{display:'flex',padding:3,gap:3,borderRadius:9,background:'#30271e',border:'1px solid #b69a65'}}>
-          {[['score','점수'],['collection','컬렉션']].map(([key,label]) => <button key={key} aria-pressed={rankingTab === key} onClick={() => { if (rankingTab !== key) { playSound('click'); setRankingTab(key) } }} style={{height:30,minWidth:64,padding:'0 12px',border:0,borderRadius:6,fontSize:'0.75rem',fontWeight:800,cursor:'pointer',background:rankingTab === key ? '#f2cf83' : 'transparent',color:rankingTab === key ? '#30271e' : '#fff1d5'}}>{label}</button>)}
+          {[['score','점수'],['collection','컬렉션']].map(([key,label]) => <button key={key} aria-pressed={rankingTab === key} onClick={() => { if (rankingTab !== key) { playSound('click'); setAvatarMenu(null); setRankingTab(key) } }} style={{height:30,minWidth:64,padding:'0 12px',border:0,borderRadius:6,fontSize:'0.75rem',fontWeight:800,cursor:'pointer',background:rankingTab === key ? '#f2cf83' : 'transparent',color:rankingTab === key ? '#30271e' : '#fff1d5'}}>{label}</button>)}
         </div>
         <button
 
@@ -633,36 +664,20 @@ return () => {
   }}>
 
   {/* 캐릭터 */}
-  <div
-    onClick={async() => {
-      if (!authUser) {
-        showAppToast('로그인 후 이용 가능합니다')
-        return
-      }
+  <div role="button" tabIndex={0} aria-label="캐릭터 메뉴"
+    onClick={e => {
+      if (!authUser) { showAppToast('로그인 후 이용 가능합니다'); return }
+      if (isMe || String(r.user_id) === String(authUser.id)) { openProfile(r); return }
       playSound('click')
-      // 🔥 이전 프로필 초기화
-      setProfileStats(null)
-      // 🔥 랭킹 row 자체 저장
-      setProfileUser(r)
-      setAnimateStats(false)
-        const profile = await getProfileStats(
-          supabase,
-          r.user_id
-        )
-      setProfileStats(profile)
-      requestAnimationFrame(() => {
-        setAnimateStats(true)
+      const rect = e.currentTarget.getBoundingClientRect()
+      setAvatarMenu(prev => prev?.row.user_id === r.user_id ? null : {
+        row: r, left: Math.max(8, Math.min(rect.right + 6, window.innerWidth - 110)),
+        top: Math.max(8, Math.min(rect.top, window.innerHeight - 86))
       })
-      setShowProfile(true)
     }}
-    style={{
-      cursor: 'pointer'
-    }}
-  >
-    <CharAvatar
-      charId={r.character_id}
-      size={40}
-    />
+    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
+    style={{cursor:'pointer'}}>
+    <CharAvatar charId={r.character_id} size={40}/>
   </div>
   {isCollection && collectionButton(r)}
 
@@ -1041,6 +1056,13 @@ return () => {
                 })()}
 </>}
       </div>
+      {avatarMenu && <div style={{position:'fixed',inset:0,zIndex:200}} onClick={() => setAvatarMenu(null)}>
+        <div onClick={e => e.stopPropagation()} style={{position:'fixed',left:avatarMenu.left,top:avatarMenu.top,width:100,background:'#fff5df',border:'1px solid #a58a60',borderRadius:7,boxShadow:'0 3px 12px #0004',overflow:'hidden'}}>
+          <button type="button" onClick={() => openProfile(avatarMenu.row)} style={{width:'100%',height:36,border:0,background:'transparent',color:'#3d3021',fontSize:12,fontWeight:700,cursor:'pointer'}}>프로필 보기</button>
+          <button type="button" onClick={() => {playSound('click');setReportTarget(avatarMenu.row);setAvatarMenu(null)}} style={{width:'100%',height:36,border:0,borderTop:'1px solid #d9c7a8',background:'transparent',color:'#a52b20',fontSize:12,fontWeight:700,cursor:'pointer'}}>신고하기</button>
+        </div>
+      </div>}
+      {reportTarget && <ReportConfirmModal message="부적절한 닉네임 신고를 하시겠습니까?" onCancel={() => setReportTarget(null)} onConfirm={submitNicknameReport}/>}
     </div>
   </div>
 }

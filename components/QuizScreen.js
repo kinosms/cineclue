@@ -6,6 +6,7 @@ import {
 import { useState, useEffect, useRef } from 'react'
 import { getModeSkin } from './ModeSkins'
 import DefaultAnimatedBackground from './DefaultAnimatedBackground'
+import ReportConfirmModal from './ReportConfirmModal'
 
 
 function preloadImages(images) {
@@ -91,6 +92,8 @@ export default function QuizScreen(props) {
   } = props
 
 const [activeProviderId, setActiveProviderId] = useState(null)
+const [reportTarget, setReportTarget] = useState(null)
+useEffect(() => { setReportTarget(null) }, [qi, pool?.[qi]?.id, answered, loading])
 const skin = getModeSkin(selGrade)
 const isPeriodSkin = ['1990s', '2000s', '2010s', '2020s', 'old', 'all'].includes(skin.key)
 const hasCustomBackground = skin.key !== 'default'
@@ -276,39 +279,26 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
   const safeAllMovies = allMovies || []
 
-  const handleReport = async () => {
-    if (developerMode) return
-  try {
-    const payload = {
+  const handleReport = () => {
+    if (developerMode || !currentUser?.userId) return
+    playSound('click')
+    setReportTarget({
       movie_id: m?.id,
       title: m?.title,
       report_type: 'quiz',
-      user_id: currentUser?.userId
-        ? String(currentUser.userId)
-        : 'guest',
-      nickname: currentUser?.nickname || 'guest',
-      created_at: new Date().toISOString()
-    }
-
-    const { error } = await supabase
-      .from('hint_reports')
-      .insert(payload)
-
-    if (error) {
-      console.error('report insert error:', error)
-      return
-    }
-
-    setShowReportToast(true)
-
-    setTimeout(() => {
-      setShowReportToast(false)
-    }, 1600)
-
-  } catch (err) {
-    console.error('report exception:', err)
+      user_id: String(currentUser.userId),
+      nickname: currentUser?.nickname || 'guest'
+    })
   }
-}
+  const submitQuizReport = async () => {
+    const { error } = await supabase.from('hint_reports').insert({
+      ...reportTarget, created_at: new Date().toISOString()
+    })
+    if (error) throw error
+    setReportTarget(null)
+    setShowReportToast(true)
+    setTimeout(() => setShowReportToast(false), 1600)
+  }
 
   return (
     <AppLayout>
@@ -1659,7 +1649,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                         <button
                           onClick={handleReport}
 
-                          disabled={showReportToast}
+                          disabled={showReportToast || !!reportTarget || developerMode}
                           style={{
                             border: 'none',
                             background: 'transparent',
@@ -2181,6 +2171,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
         )}
       </div>
 
+      {reportTarget && <ReportConfirmModal message="잘못된 힌트나 영화정보를 신고하시겠습니까?" onCancel={() => setReportTarget(null)} onConfirm={submitQuizReport}/>}
       {/* 신고 toast */}
 
       {showReportToast && (
@@ -2223,9 +2214,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
         }}>
 
-          퀴즈오류 신고가<br />
-
-          접수되었습니다.
+          신고가 접수되었습니다.
 
         </div>
 

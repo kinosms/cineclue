@@ -48,12 +48,41 @@ export default function ProfileModal(props) {
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => { if (!showProfile || !editable) { setEditor(null); setError('') } }, [showProfile, editable])
+  const [pendingNickname, setPendingNickname] = useState(null)
+  useEffect(() => {
+
+    if (!showProfile || !editable) {
+
+      setEditor(null)
+
+      setError('')
+
+      setPendingNickname(null)
+
+    }
+
+  }, [showProfile, editable])
   async function save(action, value) {
     if (!editable || saving || !value) return
     setSaving(true); setError('')
     try { await action(value); setEditor(null) }
-    catch (e) { console.error(e); setError('변경하지 못했습니다. 다시 시도해 주세요.') }
+    catch (e) {
+
+      console.error(e)
+
+      if (e?.message?.includes('NICKNAME_NOT_ALLOWED')) {
+
+        setName('')
+
+        setError('사용할 수 없는 닉네임이에요.')
+
+      } else {
+
+        setError('변경하지 못했습니다. 다시 시도해 주세요.')
+
+      }
+
+    }
     finally { setSaving(false) }
   }
   const iconStyle = { border: 'none', background: 'transparent', color: '#555574', width: 24, height: 24, padding: 0, fontSize: 16, cursor: 'pointer' }
@@ -434,7 +463,7 @@ if (!showProfile) return null
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 99
+          zIndex: 110
         }}>
           <div style={{
             transform: 'scale(0.88)',
@@ -574,7 +603,7 @@ if (!showProfile) return null
                       </div>
 
                       {/* 캐릭터 및 닉네임 */}
-                      {editable && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 7 }}>
+                      {(editable || profileUser) && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 7 }}> 
                         <div style={{ position: 'relative' }}>
                           <div className="profile-avatar-ring">
 
@@ -598,7 +627,7 @@ if (!showProfile) return null
 
                             <CharAvatar
 
-                              charId={currentUser?.charId}
+                              charId={editable ? currentUser?.charId : (profileUser?.character_id ?? profileUser?.charId)}
 
                               size={56}
 
@@ -607,12 +636,38 @@ if (!showProfile) return null
                           </div>
 
                         </div>
-                          <button type="button" aria-label="캐릭터 변경" disabled={saving || !CHARS.length} style={{ ...pencilStyle, position: 'absolute', right: -4, bottom: -2 }} onClick={() => { playSound('click'); setCharacterIndex(Math.max(0, CHARS.findIndex(c => c.id === currentUser?.charId))); setEditor('character'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>
+                          {editable && <button type="button" aria-label="캐릭터 변경" disabled={saving || !CHARS.length} style={{ ...pencilStyle, position: 'absolute', right: -4, bottom: -2 }} onClick={() => { playSound('click'); setCharacterIndex(Math.max(0, CHARS.findIndex(c => c.id === currentUser?.charId))); setEditor('character'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>}
                         </div>
                       </div>}
                       <div style={{ fontSize: '0.95rem', color: '#555574', marginTop: 4, fontWeight: 600, minHeight: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {editable && editor === 'name' ? (
-                          <form style={{ position: 'relative', width: '55%', maxWidth: 190 }} onSubmit={e => { e.preventDefault(); save(onChangeNickname, name.trim()) }}>
+                          <form
+
+                          style={{
+
+                            position: 'relative',
+
+                            width: '55%',
+
+                            maxWidth: 190
+
+                          }}
+
+                          onSubmit={e => {
+
+                            e.preventDefault()
+
+                            if (saving || !name.trim()) return
+
+                            playSound('click')
+
+                            setError('')
+
+                            setPendingNickname(name.trim())
+
+                          }}
+
+                        >
                             <input autoFocus aria-label="새 닉네임" maxLength={20} value={name} disabled={saving} onChange={e => setName(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', height: 26, textAlign: 'center', fontSize: 16, color: '#555574', border: 'none', borderBottom: '1px solid #A99AD4', background: 'transparent', outline: 'none' }} />
                             <div style={{ position: 'absolute', left: '100%', top: 0, display: 'flex', gap: 2 }}>
                               <button aria-label="저장" disabled={saving || !name.trim()} style={iconStyle}>✓</button>
@@ -620,14 +675,33 @@ if (!showProfile) return null
                             </div>
                           </form>
                         ) : <span style={{ position: 'relative', maxWidth: '75%', overflowWrap: 'anywhere' }}>
-                          {profileUser?.nickname || currentUser?.nickname || '-'}
+                          {(editable ? currentUser?.nickname : profileUser?.nickname) || '-'}
                           {editable && <button type="button" aria-label="닉네임 변경" disabled={saving} style={{ ...pencilStyle, position: 'absolute', left: '100%', bottom: 0, marginLeft: 3 }} onClick={() => { playSound('click'); setName(currentUser?.nickname || ''); setEditor('name'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>}
                         </span>}
                       </div>
-                      {editable && editor !== 'character' && error && <div role="alert" style={{ color: '#A52A50', marginTop: 8 }}>{error}</div>}
+                      {editable && editor !== 'character' && error && (
 
+                        <div role="alert" style={{
+
+                          color: '#A52A50',
+
+                          fontSize: '0.72rem',
+
+                          fontWeight: 500,
+
+                          marginTop: 4,
+
+                          textAlign: 'center'
+
+                        }}>
+
+                          {error}
+
+                        </div>
+
+                      )}
                       {/* 유저 ID */}
-                      <div style={{
+                      {editable && <div style={{
                         fontSize: '0.6rem',
                         fontWeight: 500,
                         color: '#858097',
@@ -638,17 +712,15 @@ if (!showProfile) return null
                         overflowWrap: 'anywhere',
                         userSelect: 'text'
                       }}>
-                        ID: {(editable
-                          ? currentUser?.userId
-                          : profileUser?.userId) || '-'}
-                      </div>
+                        ID: {currentUser?.userId || '-'}
+                      </div>}
 
                       {/* 레벨바 영역 */}
                       <div style={{
                         display: 'flex',
                         alignItems: 'center',
                         gap: 10,
-                        marginTop: 0,
+                        marginTop: editable ? 0 : 8,
                         marginBottom: 16,
                         padding: '9px 12px',
                         borderRadius: 16,
@@ -741,12 +813,11 @@ if (!showProfile) return null
                           </div>
                         </div>
 
-                      <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:6,marginBottom:10,fontWeight:800,color:'#80551f',fontSize:14}}><img src="/icons/trophy.webp" alt="" style={{width:26,height:26,objectFit:'contain'}}/>트로피 {profileStats?.totalTrophies == null ? '–' : Number(profileStats.totalTrophies).toLocaleString()}개</div>
                       {/* 그래프 영역 */}
                       <div style={{
                         display: 'grid',
 
-                        gridTemplateColumns: '1fr 1fr 1fr 1.3fr',
+                        gridTemplateColumns: '1fr .75fr 1fr 1fr 1.05fr',
 
                         gap: 0,
 
@@ -764,6 +835,10 @@ if (!showProfile) return null
                           [
                             '총 점수',
                             displayScore.toLocaleString()
+                          ],
+                          [
+                            '트로피',
+                            profileStats?.totalTrophies == null ? '–' : `${Number(profileStats.totalTrophies).toLocaleString()}개`
                           ],
                           [
                             '플레이 시간',
@@ -792,9 +867,9 @@ if (!showProfile) return null
 
                               ).toLocaleDateString('ko-KR', {
 
-                                timeZone: 'Asia/Seoul'
+                                timeZone: 'Asia/Seoul', year: '2-digit', month: 'numeric', day: 'numeric'
 
-                              })
+                              }).replace(/\s/g, '').replace(/\.$/, '')
 
                             : '-'
 
@@ -813,7 +888,7 @@ if (!showProfile) return null
 
                             textAlign: 'center',
 
-                            borderRight: i < 3
+                            borderRight: i < 4
 
                               ? '1px solid #DAD6E7'
 
@@ -843,7 +918,7 @@ if (!showProfile) return null
 
                           <div style={{
 
-                            fontSize: i === 3 ? '0.68rem' : '0.9rem',
+                            fontSize: i === 4 ? '0.68rem' : '0.78rem',
 
                             fontWeight: 800,
 
@@ -1255,6 +1330,137 @@ if (!showProfile) return null
         </div>
 
       )}
+
+      {/* 닉네임 변경 확인 팝업 */}
+        {showProfile && editable && pendingNickname !== null && (
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 3000,
+              background: 'rgba(0,0,0,0.4)',
+              backdropFilter: 'blur(2px)',
+              WebkitBackdropFilter: 'blur(2px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 24
+            }}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="닉네임 변경 안내"
+              style={{
+                width: '100%',
+                maxWidth: 270,
+                boxSizing: 'border-box',
+                background: '#F7F5FC',
+                border: '1.5px solid #FFFFFF',
+                borderRadius: 18,
+                padding: '18px 16px 16px',
+                boxShadow: '0 12px 40px rgba(30,25,65,.25)',
+                textAlign: 'center'
+              }}
+            >
+              {/* 타이틀 */}
+              <div style={{
+                fontSize: '0.95rem',
+                fontWeight: 900,
+                color: '#25243B',
+                marginBottom: 12
+              }}>
+                닉네임 변경 안내
+              </div>
+
+              {/* 변경할 닉네임 */}
+              <div style={{
+                padding: '12px 10px',
+                borderRadius: 12,
+                border: '1px solid #C9B9ED',
+                background: '#FFFFFF',
+                color: '#555574',
+                fontSize: '1rem',
+                fontWeight: 800,
+                overflowWrap: 'anywhere',
+                marginBottom: 16
+              }}>
+                {pendingNickname}
+              </div>
+
+              {/* 운영 정책 안내 */}
+              <div style={{
+                fontSize: '0.72rem',
+                lineHeight: 1.5,
+                color: '#A52A50',
+                wordBreak: 'keep-all',
+                marginBottom: 12
+              }}>
+                정치·종교적 갈등, 욕설, 혐오 등
+                부적절한 닉네임 사용시 임의로 계정이 삭제될 수 있습니다.
+              </div>
+
+              <div style={{
+                fontSize: '0.85rem',
+                color: '#555574',
+                fontWeight: 600,
+                marginBottom: 20
+              }}>
+                이 닉네임으로 변경할까요?
+              </div>
+
+              {/* 버튼 */}
+              <div style={{
+                display: 'flex',
+                gap: 8
+              }}>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => {
+                    playSound('click')
+                    setPendingNickname(null)
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 42,
+                    borderRadius: 12,
+                    border: '1px solid #C9B9ED',
+                    background: '#FFFFFF',
+                    color: '#555574',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  취소
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click')
+
+                    const value = pendingNickname
+                    setPendingNickname(null)
+                    save(onChangeNickname, value)
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 42,
+                    borderRadius: 12,
+                    border: 'none',
+                    background: 'linear-gradient(135deg,#963CF0,#5978FF)',
+                    color: '#FFFFFF',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  변경
+                </button>
+              </div>
+            </div>
+          </div>
+        )}  
 
       {showRecommendModal && recommendMovie && (
         <div
