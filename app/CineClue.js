@@ -11,6 +11,7 @@ import IntroScreen from '../components/IntroScreen'
 import { MODE_SKINS } from '../components/ModeSkins'
 import CharacterScreen from '../components/CharacterScreen'
 import ModeScreen from '../components/ModeScreen'
+import AppLaunchModal, { getMobileWebPlatform } from '../components/AppLaunchModal'
 import LoginModal from '../components/LoginModal'
 import QuizScreen from '../components/QuizScreen'
 import DeveloperMode from '../components/DeveloperMode'
@@ -1562,6 +1563,17 @@ function restoreAppSnapshot(options = {}) {
   const ERA_MODES = MODES.filter(m => m.type === 'era')
   const THEME_MODES = MODES.filter(m => m.type === 'theme')
   const [screen, setScreen] = useState('intro')
+  const [launchPlatform, setLaunchPlatform] = useState(null)
+  useEffect(() => {
+    const platform = getMobileWebPlatform()
+    if (!platform) return
+    try {
+      if (Number(localStorage.getItem('cineclue_app_prompt_until')) > Date.now()) return
+    } catch {}
+    setLaunchPlatform(platform)
+  }, [])
+  const dismissAppLaunch = () => setLaunchPlatform(null)
+
   const [showTrophy, setShowTrophy] = useState(false)
   useEffect(() => { if (screen !== 'grade' || !authUser) setShowTrophy(false) }, [screen, authUser?.id])
 
@@ -6123,6 +6135,7 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          appLaunchBlocked={Boolean(launchPlatform) && screen === 'grade'}
           movieSearchClient={supabase}
           movieSearchNormalize={normalize}
           onSearchMovie={openSearchMovie}
@@ -6214,6 +6227,10 @@ useEffect(() => {
 
 
 
+
+      {launchPlatform && screen === 'grade' && !isLoadingCastingQuiz && !isRestoring && !isLoadingCharacters && !networkBlocked && (
+        <AppLaunchModal platform={launchPlatform} onDismiss={dismissAppLaunch} />
+      )}
 
       {/* 화면 3: 퀴즈 화면 */}
       {screen === 'quiz' && (

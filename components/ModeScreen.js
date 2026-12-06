@@ -8,6 +8,7 @@ import MovieSearch from './MovieSearch'
 export default function ModeScreen(props) {
 
   const {
+    appLaunchBlocked = false,
     modeStats = {},
     resetRecords, resetBusy,
     collectionSharing, sharingBusy, changeCollectionSharing,
@@ -213,9 +214,9 @@ async function handleModeStart(m) {
 
     <div
 
-      aria-hidden={screen !== 'grade'}
+      aria-hidden={screen !== 'grade' || appLaunchBlocked}
 
-      inert={screen !== 'grade' ? '' : undefined}
+      inert={screen !== 'grade' || appLaunchBlocked ? '' : undefined}
 
       style={{
 
@@ -225,7 +226,7 @@ async function handleModeStart(m) {
 
         visibility: screen === 'grade' ? 'visible' : 'hidden',
 
-        pointerEvents: screen === 'grade' ? 'auto' : 'none'
+        pointerEvents: screen === 'grade' && !appLaunchBlocked ? 'auto' : 'none'
 
       }}
 

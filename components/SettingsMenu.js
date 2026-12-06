@@ -31,6 +31,22 @@ export default function SettingsMenu(props) {
     largeIcon = false
   } = props
 
+  const policyLinks = {
+    '개인정보 처리방침': '/privacy',
+    '고객지원': '/support',
+  }
+  const openPolicy = async (path) => {
+    const native = window.Capacitor?.isNativePlatform?.()
+    const url = new URL(path, native ? 'https://www.cine-clue.com' : window.location.origin).href
+    try {
+      if (native) await Browser.open({ url })
+      else window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      console.error('policy page open error', error)
+      window.alert('페이지를 열 수 없습니다. 다시 시도해 주세요.')
+    }
+  }
+
   const [resetConfirm, setResetConfirm] = useState(false)
   useEffect(() => { setResetConfirm(false) }, [settingsPage, showSettings])
   const [vibrationOn, setVibrationOn] = useState(true)
@@ -200,8 +216,8 @@ export default function SettingsMenu(props) {
               </div>
               <div style={{display:'flex',flex:1,minHeight:0}}>
                 <nav style={{width:'30%',flexShrink:0,background:'#332b24',padding:'8px 5px',boxSizing:'border-box',overflowY:'auto'}}>
-                  {['설정', ...(menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item))].map(item => (
-                    <button key={item} disabled={resetBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {playSound('click');setSettingsPage(item)}} style={{
+                  {['설정', ...Array.from(new Set((menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item)).map(item => item === '이메일' ? '고객지원' : item)))].map(item => (
+                    <button key={item} disabled={resetBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {playSound('click'); if (policyLinks[item]) { void openPolicy(policyLinks[item]); return } setSettingsPage(item)}} style={{
                       display:'block',width:'100%',textAlign:'left',padding:'12px 7px',border:0,borderBottom:'1px solid rgba(255,255,255,.09)',borderRadius:6,
                       background:settingsPage === item ? '#efc775' : 'transparent',color:settingsPage === item ? '#302315' : '#f8f1e3',fontSize:12,fontWeight:700,whiteSpace:'nowrap',lineHeight:1.5,cursor:'pointer'
                       }}>
@@ -324,54 +340,6 @@ export default function SettingsMenu(props) {
 
       레벨 타이틀과 장르별 숙련도를 확인할 수 있습니다.
                   </div>
-                </div>
-              )}
-
-              {settingsPage === '이메일' && (
-                <div style={{
-                  fontSize: '0.82rem',
-                  lineHeight: 1.8,
-                  color: '#5f5a55'
-                }}>
-                  Contact Us
-                  <br />
-                  cinecluegame@gmail.com
-                </div>
-              )}
-
-              {settingsPage === '개인정보 처리방침' && (
-                <div style={{
-                  fontSize: '0.82rem',
-                  lineHeight: 1.9,
-                  color: '#5f5a55'
-                }}>
-                  CineCLUE는 게임 진행을 위해 일부 데이터를 저장할 수 있습니다.
-                  <br />
-                  게스트 플레이의 경우 데이터는 브라우저 저장소에 저장될 수 있습니다.
-                  <br /><br />
-                  저장될 수 있는 정보 :
-                  <br />
-                  • 닉네임
-                  <br />
-                  • 게임 기록 및 점수
-                  <br />
-                  • 로그인 정보
-                  <br />
-                  <div style={{
-                    borderTop: '1px solid #ece8e2',
-                    margin: '18px 0'
-                  }} />
-                  CineCLUE는 서비스 및 광고를 위해 외부 서비스를 사용할 수 있습니다.
-                  <br /><br />
-                  사용될 수 있는 서비스:
-                  <br />
-                  • Supabase
-                  <br />
-                  • Vercel
-                  <br />
-                  • Google AdMob
-                  <br />
-                  • TMDB API
                 </div>
               )}
 
