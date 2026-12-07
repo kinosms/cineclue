@@ -22,6 +22,7 @@ export default function MovieFlipCard(props) {
   } = props
 
   const [activeProviderId, setActiveProviderId] = useState(null)
+  const [posterRatio, setPosterRatio] = useState(2 / 3)
   const visibleProviders = watchProviders?.slice(0, 3) || []
 
   const providerWidth =
@@ -56,10 +57,10 @@ export default function MovieFlipCard(props) {
         {/* 카드 */}
         <div
           style={{
-            width: '92vw',
+            width: 'min(92vw, 350px, 52dvh)',
             maxWidth: 350,
-            aspectRatio: '2 / 3',
-            maxheight: '78vh',
+            aspectRatio: posterRatio,
+            maxHeight: '78vh',
             perspective: '1200px',
             position: 'relative',
             zIndex: 2,
@@ -89,26 +90,51 @@ export default function MovieFlipCard(props) {
             <div style={{
               position: 'absolute',
               inset: 0,
-              borderRadius: 28,
+              borderRadius: 12,
               overflow: 'hidden',
-              background: '#111',
+              background: '#000',
               backfaceVisibility: 'hidden',
               boxShadow: '0 25px 60px rgba(0,0,0,0.45)'
             }}>
 
               {/* 포스터 */}
+
               <img
+
                 src={
+
                   movieCard.poster_path
+
                     ? `https://image.tmdb.org/t/p/w500${movieCard.poster_path}`
+
                     : '/no_poster.webp'
+
                 }
+
                 alt="poster"
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover'
+
+                onLoad={(e) => {
+
+                  const { naturalWidth, naturalHeight } = e.currentTarget
+
+                  if (naturalWidth && naturalHeight) {
+
+                    setPosterRatio(naturalWidth / naturalHeight)
+
+                  }
+
                 }}
+
+                style={{
+
+                  width: '100%',
+
+                  height: '100%',
+
+                  objectFit: 'contain'
+
+                }}
+
               />
             </div>
 
@@ -117,7 +143,7 @@ export default function MovieFlipCard(props) {
             <div style={{
               position: 'absolute',
               inset: 0,
-              borderRadius: 28,
+              borderRadius: 12,
               overflow: 'hidden',
               background: '#141414',
               backfaceVisibility: 'hidden',
@@ -306,6 +332,32 @@ export default function MovieFlipCard(props) {
                     movieCard.genre
 
                   ],
+
+                  [
+
+                  '감독',
+
+                  movieCard.credits?.crew
+
+                    ?.find(p => p.job === 'Director')
+
+                    ?.name
+
+                ],
+
+                [
+
+                  '출연',
+
+                  movieCard.credits?.cast
+
+                    ?.slice(0, 3)
+
+                    ?.map(a => a.name)
+
+                    ?.join(' · ')
+
+                ],
                   ['영상', movieCard.youtubeKey]
 
                 ].map(([k, v], i) => (
