@@ -1,9 +1,10 @@
 'use client'
 import { playSound } from '../library/audioManager'
 import SettingsMenu from './SettingsMenu'
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { irisNavigate, irisReveal } from '../library/videoShopTransition'
 import ModeEffects from './ModeEffects'
-import MovieSearch from './MovieSearch'
 
 export default function ModeScreen(props) {
 
@@ -45,9 +46,11 @@ export default function ModeScreen(props) {
     onOpenRanking,
     onOpenTrophy,
     earnedTrophyCount, hasNewTrophy, unlockedModes = [], trophyReady, retryTrophies,
-    onOpenDeveloper, movieSearchClient, movieSearchNormalize, onSearchMovie
+    onOpenVideoShop, onOpenDeveloper, movieSearchClient, movieSearchNormalize, onSearchMovie
   } = props
 
+  const router = useRouter()
+  useEffect(() => { if (screen === 'grade') irisReveal() }, [screen])
   const startingRef = useRef(false)
   const [modeColumns, setModeColumns] = useState(3)
   const menuButtonStyle = {
@@ -505,15 +508,21 @@ async function handleModeStart(m) {
 {/* 레이아웃 전환 스위치 */}
 <div style={{
   display: 'flex',
-  justifyContent: 'flex-end',
+  justifyContent: 'space-between',
   alignItems: 'center',
-  gap: 6,
+  gap: 10,
   position: 'relative',
   zIndex: 10,
   marginBottom: 6,
   flexShrink: 0
 }}>
-  <MovieSearch supabase={movieSearchClient} normalize={movieSearchNormalize} onOpenMovie={onSearchMovie} active={screen === 'grade'} />
+  <button type="button" aria-label="허리우드 비디오 입장" onClick={() => {
+    playSound('click')
+    document.activeElement?.blur()
+    if (onOpenVideoShop) onOpenVideoShop(); else irisNavigate(router, '/video-shop')
+  }} style={{flex: '1 1 0', minWidth: 0, padding: 0, border: 0, background: 'transparent', cursor: 'pointer', display: 'block'}}>
+    <img src="/video-shop/videoshop_banner.webp" alt="허리우드 비디오" style={{display: 'block', width: '100%', height: 'auto'}} />
+  </button>
   <button
     aria-label={modeColumns === 3 ? '1열로 변경' : '3열로 변경'}
     onClick={() => {

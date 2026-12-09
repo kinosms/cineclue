@@ -12,6 +12,7 @@ const SOUND_MAP = {
   flip: '/flip.mp3',
   bgm: '/intro.mp3',
   mainBgm: '/mainbgm.mp3',
+  videoShopBgm: '/video-shop/bgm.mp3',
   resultBgm: '/resultbgm.mp3',
   arrange: '/cardarrange.mp3',
   comboBgm: '/combo.mp3',
@@ -62,8 +63,8 @@ function load(name) {
   }
   return buffers.get(name)
 }
-export function getIntroAudioTasks() { return Object.keys(SOUND_MAP).filter(n => n !== 'bgm').map(n => () => load(n)) }
-export function preloadSounds() { Object.keys(SOUND_MAP).forEach(n => load(n).catch(() => {})) }
+export function getIntroAudioTasks() { return Object.keys(SOUND_MAP).filter(n => n !== 'bgm' && n !== 'videoShopBgm').map(n => () => load(n)) }
+export function preloadSounds() { Object.keys(SOUND_MAP).filter(n => n !== 'videoShopBgm').forEach(n => load(n).catch(() => {})) }
 function unlock() { const c = context(); if (c && c.state !== 'running') c.resume().catch(() => {}); return c }
 function stopNode(node) { if (!node) return; try { node.stop() } catch {} }
 function volume(v) { return Math.max(0, Math.min(1, Number(v) || 0)) }

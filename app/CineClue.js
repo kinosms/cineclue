@@ -5,12 +5,14 @@ import { useState, useEffect, useRef } from 'react'
 import { saveOnce, restorePendingWrites, pausePendingWrites, resumePendingWrites, discardPendingWrites } from '../library/pendingWrites'
 import NetworkOverlay from '../components/NetworkOverlay'
 import { watchNetwork, monitoredFetch, networkFailed, markNetworkFailure } from '../library/networkManager'
-import { createClient } from '@supabase/supabase-js'
+import { supabase, ENABLE_SOCIAL_LOGIN } from '../library/supabase'
 import FlashLetterHint from './FlashLetterHint'
 import IntroScreen from '../components/IntroScreen'
 import { MODE_SKINS } from '../components/ModeSkins'
 import CharacterScreen from '../components/CharacterScreen'
 import ModeScreen from '../components/ModeScreen'
+import VideoShop from './video-shop/VideoShop'
+import { irisSwitch } from '../library/videoShopTransition'
 import AppLaunchModal, { getMobileWebPlatform } from '../components/AppLaunchModal'
 import LoginModal from '../components/LoginModal'
 import QuizScreen from '../components/QuizScreen'
@@ -59,26 +61,8 @@ const IOS_REWARD_LIFE_AD_ID = 'ca-app-pub-9833499589161859/2375498730'
 // const IOS_REWARD_AD_ID = 'ca-app-pub-3940256099942544/1712485313'
 // const IOS_REWARD_LIFE_AD_ID = 'ca-app-pub-3940256099942544/1712485313'
 
-// SNS 로그인 기능 활성화 여부
-
-const ENABLE_SOCIAL_LOGIN = false
-
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY || ''
-
-const supabase = createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY,
-  {
-    global: { fetch: monitoredFetch },
-    auth: {
-      flowType: 'pkce',
-      detectSessionInUrl: ENABLE_SOCIAL_LOGIN,
-      persistSession: true,
-      autoRefreshToken: true
-    }
-  }
-)
 
 
 const LEVEL_TITLES = {
@@ -1450,7 +1434,7 @@ async function completeAccountMerge(user) {
 
   function saveAppSnapshot() {
   const snapshot = {
-    screen: screen === 'quiz' ? 'char' : screen,
+    screen: screen === 'quiz' ? 'char' : screen === 'videoShop' ? 'grade' : screen,
     selChar,
     users,
     selGrade,
@@ -2268,7 +2252,7 @@ function confirmLevelTitle() {
 
 
   useEffect(() => {
-    if (isPausedRef.current || isAdShowingRef.current) return
+    if (isPausedRef.current || isAdShowingRef.current || screen === 'videoShop') return
     if (screen === 'intro') {
       stopBgm()
       return
@@ -2642,7 +2626,7 @@ function resumeBgmByScreen() {
     currentSelGrade === 'horror' || currentQuizMode === 'horror'
   const isSciFi =
     currentSelGrade === 'sf' || currentQuizMode === 'sf'
-  if (currentScreen === 'intro') return
+  if (currentScreen === 'intro' || currentScreen === 'videoShop') return
   if (currentScreen === 'quiz') {
     if (currentMode) {
       playBgm(
@@ -3051,7 +3035,7 @@ useEffect(() => {
       ) {
         setSelChar(parsed.selChar)
       }
-      if (screenRef.current !== 'intro' && parsed.screen && parsed.screen !== 'intro') {
+      if (screenRef.current !== 'intro' && screenRef.current !== 'videoShop' && parsed.screen && parsed.screen !== 'intro') {
 
   setScreen(parsed.screen)
 
@@ -3093,7 +3077,7 @@ useEffect(() => {
 
     
       saveCurrentSession({
-        screen: screen === 'quiz' ? 'char' : screen,
+        screen: screen === 'quiz' ? 'char' : screen === 'videoShop' ? 'grade' : screen,
         selChar
       })
     }
@@ -3406,7 +3390,7 @@ useEffect(() => {
         setResumePending(false)
         return
       }
-      if (elapsed >= BACKGROUND_LIMIT_MS && currentUser && screen !== 'intro') {
+      if (elapsed >= BACKGROUND_LIMIT_MS && currentUser && screen !== 'intro' && screen !== 'videoShop') {
             setTrailerKey(null)
             setShowMovieCard(false)
             setMovieCard(null)
@@ -5076,16 +5060,9 @@ const goNextCastingQuiz = () => {
           const updated = prev.map(u => {
 
             if (u.userId === currentUserId) {
-              const prevLives = u.lives ?? 20
-              const nextLives = Math.min(prevLives + 1, 20)
-
-              if (nextLives > prevLives && prevLives < 20) {
-                setLifeDelta(1)
-              }
               return {
                 ...u,
-                score: (u.score || 0) + gained,
-                lives: nextLives
+                score: (u.score || 0) + gained
               }
             }
             return u
@@ -5097,25 +5074,6 @@ const goNextCastingQuiz = () => {
           }
           return updated
         })
-
-
-
-        const nextLivesForDb = Math.min(
-
-          (currentUser?.lives ?? 20) + 1,
-
-          20
-
-        )
-
-        if (authUser) {
-
-          await saveCharacterLivesToDb(nextLivesForDb)
-
-
-        }
-
-
 
 
 
@@ -6130,11 +6088,12 @@ useEffect(() => {
       )}
 
 
-      {(screen === 'intro' || screen === 'grade') &&
+      {(screen === 'intro' || screen === 'grade' || screen === 'videoShop') &&
 
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          onOpenVideoShop={() => irisSwitch(() => setScreen('videoShop'))}
           appLaunchBlocked={Boolean(launchPlatform) && screen === 'grade'}
           movieSearchClient={supabase}
           movieSearchNormalize={normalize}
@@ -6227,6 +6186,12 @@ useEffect(() => {
 
 
 
+
+      {screen === 'videoShop' && (
+        <div style={{position:'fixed', inset:0, zIndex:100, overflow:'auto', background:'#17100d'}}>
+          <VideoShop onClose={() => irisSwitch(() => setScreen('grade'))} />
+        </div>
+      )}
 
       {launchPlatform && screen === 'grade' && !isLoadingCastingQuiz && !isRestoring && !isLoadingCharacters && !networkBlocked && (
         <AppLaunchModal platform={launchPlatform} onDismiss={dismissAppLaunch} />
