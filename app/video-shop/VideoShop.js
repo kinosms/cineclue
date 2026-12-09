@@ -112,7 +112,9 @@ export default function VideoShop({onClose} = {}){
   state === 'missing' ? 'keeper_notfound' :
 
   'keeper_idle'
- return <main className="vs-shell"><div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}><img className="vs-bg" src={base+'background.webp'} alt=""/><a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a>{wallPosters.map(p=><button key={p.tmdb} type="button" className="vs-wall-poster" style={{left:`${p.left}%`,width:`${p.width}%`}} aria-label={`${p.title} 포스터`} disabled={!entryReady} onClick={()=>openWallPoster(p)}/>)}<img className="vs-keeper" src={base+sprite+'.webp'} alt="비디오가게 주인"/>{entryReady&&line&&<button className="vs-bubble" onClick={advance} disabled={state==='loading'||ready}><span>{line}</span>{state === 'talk' && idx < dialogue.length - 1 && (
+ return <main className="vs-shell"><div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}><img className="vs-bg" src={base+'background.webp'} alt=""/><a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a>{wallPosters.map(p=><button key={p.tmdb} type="button" className="vs-wall-poster" style={{left:`${p.left}%`,width:`${p.width}%`}} aria-label={`${p.title} 포스터`} disabled={!entryReady} onClick={()=>openWallPoster(p)}/>)}<img className="vs-keeper" src={base+sprite+'.webp'} alt="비디오가게 주인"/>{entryReady&&line&&<button className="vs-bubble" onClick={advance} disabled={state==='loading'||ready}><span>{line}</span>{(state === 'greeting' ||
+
+  (state === 'talk' && idx < dialogue.length - 1)) && (
 
   <small>▼</small>
 
