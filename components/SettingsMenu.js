@@ -218,7 +218,19 @@ export default function SettingsMenu(props) {
               <div style={{display:'flex',flex:1,minHeight:0}}>
                 <nav style={{width:'30%',flexShrink:0,background:'#332b24',padding:'8px 5px',boxSizing:'border-box',overflowY:'auto'}}>
                   {['설정', ...Array.from(new Set([...(menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item)).map(item => item === '이메일' ? '고객지원' : item), '서비스 이용약관']))].map(item => (
-                    <button key={item} disabled={resetBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {playSound('click'); if (policyLinks[item]) { void openPolicy(policyLinks[item]); return } setSettingsPage(item)}} style={{
+                    <button key={item} disabled={resetBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {
+
+  playSound('click')
+
+  setSettingsPage(item)
+
+  if (policyLinks[item]) {
+
+    void openPolicy(policyLinks[item])
+
+  }
+
+}} style={{
                       display:'block',width:'100%',textAlign:'left',padding:'12px 7px',border:0,borderBottom:'1px solid rgba(255,255,255,.09)',borderRadius:6,
                       background:settingsPage === item ? '#efc775' : 'transparent',color:settingsPage === item ? '#302315' : '#f8f1e3',fontSize:12,fontWeight:700,whiteSpace:'nowrap',lineHeight:1.5,cursor:'pointer'
                       }}>
@@ -241,6 +253,27 @@ export default function SettingsMenu(props) {
                 <section key={settingsPage} style={{flex:1,minWidth:0,overflowY:'auto',padding:'16px 10px',overflowWrap:'anywhere',overscrollBehavior:'contain'}}>
                   <div style={{fontSize:'1rem',fontWeight:800,marginBottom:18,color:'#33271b'}}>{settingsPage}</div>
               {/* 내용 */}
+              {policyLinks[settingsPage] && (
+  <button
+    onClick={() => {
+      playSound('click')
+      void openPolicy(policyLinks[settingsPage])
+    }}
+    style={{
+      width: '100%',
+      padding: '12px 8px',
+      border: '1px solid #d6bd8c',
+      borderRadius: 8,
+      background: '#fffaf0',
+      color: '#33271b',
+      fontSize: 12,
+      fontWeight: 700,
+      cursor: 'pointer'
+    }}
+  >
+    페이지 다시 열기 ↗
+  </button>
+)}
               {settingsPage === '소개' && (
                 <div style={{
                   fontSize: '0.82rem',

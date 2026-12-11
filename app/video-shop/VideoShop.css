@@ -473,3 +473,14 @@
 .vs-profile-card header button::after {
   transform: translate(-50%, -50%) rotate(-45deg);
 }
+
+/* iOS native keyboard adjustment */
+.vs-keyboard-open .vs-search {
+  bottom: max(13%, calc(var(--vs-keyboard-height, 0px) + 12px - (100dvh - 100cqw / 0.635) / 2));
+}
+
+.vs-keyboard-open .vs-search section {
+  max-height: min(132px, max(42px, calc(100dvh - var(--vs-keyboard-height, 0px) - 90px)));
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}

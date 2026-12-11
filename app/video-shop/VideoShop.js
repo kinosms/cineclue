@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useRouter} from 'next/navigation'
 import {irisNavigate,irisReveal,afterIrisReveal} from '../../library/videoShopTransition'
-import {Capacitor} from '@capacitor/core'
+import {Capacitor,registerPlugin} from '@capacitor/core'
 import {Haptics,ImpactStyle} from '@capacitor/haptics'
 import {App} from '@capacitor/app'
 import {playSound,playBgm,stopBgm,setBgmEnabled,pauseAudioForBackground} from '../../library/audioManager'
@@ -11,6 +11,7 @@ import MovieFlipCard from '../../components/MovieFlipCard'
 import {catalog,detail,normalize,pages,providers,fetchTrailer} from './videoShopUtils'
 import './VideoShop.css'
 const base='/video-shop/'
+const Keyboard = registerPlugin('Keyboard')
 const searchGuide = '찾는 영화가 있으면 검색해 봐!'
 const wallPosters = [
  {title:'E.T.',year:1982,tmdb:601,aliases:['E.T.','이티','ET','이.티.'],left:12.5,width:16.5},
@@ -41,6 +42,34 @@ function YoungmanProfile({onClose}) {
 }
 export default function VideoShop({onClose} = {}){
  const router=useRouter()
+ const [keyboardHeight,setKeyboardHeight]=useState(0)
+
+useEffect(()=>{
+  if(!Capacitor.isNativePlatform() || Capacitor.getPlatform()!=='ios') return
+
+  let disposed=false
+  const listeners=[]
+
+  const register=(event,callback)=>{
+    Keyboard.addListener(event,callback).then(handle=>{
+      if(disposed) handle.remove()
+      else listeners.push(handle)
+    }).catch(()=>{})
+  }
+
+  register('keyboardWillShow',info=>{
+    setKeyboardHeight(info.keyboardHeight || 0)
+  })
+
+  register('keyboardWillHide',()=>{
+    setKeyboardHeight(0)
+  })
+
+  return ()=>{
+    disposed=true
+    listeners.forEach(handle=>handle.remove())
+  }
+},[])
  const [profileOpen,setProfileOpen]=useState(false)
  const [entryReady,setEntryReady]=useState(false),[entryFade,setEntryFade]=useState(false)
  useEffect(()=>{
@@ -134,7 +163,10 @@ export default function VideoShop({onClose} = {}){
   state === 'missing' ? 'keeper_notfound' :
 
   'keeper_idle'
- return <main className="vs-shell"><div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}><img className="vs-bg" src={base+'background.webp'} alt=""/><a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a>{wallPosters.map(p=><button key={p.tmdb} type="button" className="vs-wall-poster" style={{left:`${p.left}%`,width:`${p.width}%`}} aria-label={`${p.title} 포스터`} disabled={!entryReady} onClick={()=>openWallPoster(p)}/>)}
+ return <main className={`vs-shell${keyboardHeight > 0 ? ' vs-keyboard-open' : ''}`} style={{'--vs-keyboard-height':`${keyboardHeight}px`}}>
+  <div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}>
+    <img className="vs-bg" src={base+'background.webp'} alt=""/>
+    <a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a>{wallPosters.map(p=><button key={p.tmdb} type="button" className="vs-wall-poster" style={{left:`${p.left}%`,width:`${p.width}%`}} aria-label={`${p.title} 포스터`} disabled={!entryReady} onClick={()=>openWallPoster(p)}/>)}
  <img className="vs-keeper" src={base+sprite+'.webp'} alt="영맨"/>
  <img
 
