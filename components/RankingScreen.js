@@ -67,7 +67,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
     if (!Number.isFinite(days) || days < 0) return null
     const recent = row.is_recently_active === true
     const label = recent ? '● 게임중' : days === 0 ? '오늘' : days === 1 ? '어제' : days < 7 ? `${days}일 전` : date.slice(0,4) !== today.slice(0,4) ? date.replace(/-/g, '.') : date.slice(5).replace('-', '.')
-    return <span style={{fontSize:'0.58rem',fontWeight:500,whiteSpace:'nowrap',color:recent ? (darkPanel ? '#8ee6a2' : '#28723b') : (darkPanel ? '#c0c0c0' : '#68635c')}}> · 최근접속일 : {label}</span>
+    return <span style={{fontSize:'0.58rem',fontWeight:500,whiteSpace:'nowrap',color:recent ? (darkPanel ? '#8ee6a2' : '#28723b') : (darkPanel ? '#c0c0c0' : '#68635c')}}> · {label}{recent ? '' : ' 방문'}</span>
   }
   const renderTrophies = r => <span style={{display:'flex',alignItems:'center',gap:3,fontSize:'0.7rem',fontWeight:700}}><img src="/icons/trophy_score.webp" alt="트로피" style={{width:17,height:17,objectFit:'contain'}}/>{Number(r?.trophy_count || 0).toLocaleString()}개</span>
   const sorted = [...(ranking || [])].map(r => String(r.user_id) === String(currentUser?.userId) ? {...r, score: displayScore ?? r.score} : r).filter(r => !isCollection || Number(r.poster_count) > 0).sort((a,b) =>
