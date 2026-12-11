@@ -10,7 +10,7 @@ const number = n => n.toLocaleString('ko-KR')
 function Placeholder() {
   return <svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M5 13h22v14H5zM5 13 3 7l22-5 2 6zM9 6l5 5M17 4l5 5M5 18h22" /></svg>
 }
-export default function TrophyScreen({ onClose, rows = [], totalTrophies, status, onRetry,
+export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [], totalTrophies, status, onRetry,
   supabase, authUser, showMovieCard, setMovieCard, setMovieCardFlipped,
   setShowMovieCard, fetchWatchProviders, setWatchProviders, trailerKey }) {
   const closeRef = useRef(null)
@@ -119,7 +119,30 @@ export default function TrophyScreen({ onClose, rows = [], totalTrophies, status
       }
     }
   }
-  const missions = rows.map(m => ({...m, posters: m.slots.map(s => s.owned ? (s.poster_path || '/no_poster.webp') : null)}))
+  // In-progress → completed movies → not started → completed attendance.
+  const missionGroup = m => {
+    if (m.completed === true) return m.mission_type === 'attendance' ? 3 : 1
+    return Number(m.current_count || 0) > 0 || Number(m.progress_percent || 0) > 0 ? 0 : 2
+  }
+  const missionProgress = m => {
+    const target = Number(m.required_count || 0)
+    return target > 0 ? Number(m.current_count || 0) / target : Number(m.progress_percent || 0) / 100
+  }
+  const missions = rows
+    .map((m, index) => ({...m, registrationIndex: index, posters: m.slots.map(s => s.owned ? (s.poster_path || '/no_poster.webp') : null)}))
+    .sort((a, b) => {
+      const group = missionGroup(a) - missionGroup(b)
+      if (group !== 0) return group
+      if (missionGroup(a) === 0) {
+        const progress = missionProgress(b) - missionProgress(a)
+        if (progress !== 0) return progress
+      }
+      if (a.sort_order != null && b.sort_order != null) {
+        const order = Number(a.sort_order) - Number(b.sort_order)
+        if (order !== 0) return order
+      }
+      return a.registrationIndex - b.registrationIndex
+    })
   const earned = Number(totalTrophies ?? trophyCount(rows))
   const collected = missions.reduce((n,m)=>n+m.slots.filter(s=>s.owned).length,0)
   const total = missions.reduce((n,m)=>n+m.slots.length,0)
@@ -143,6 +166,7 @@ export default function TrophyScreen({ onClose, rows = [], totalTrophies, status
       .trophy-mission-copy{min-width:0;flex:1}
       .trophy-mission-status{flex:none;display:flex;flex-direction:column;align-items:flex-end}
       .trophy-title{font-size:13px;font-weight:700;line-height:1.35;word-break:keep-all}
+      .trophy-new-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#FF3B30;margin-left:6px;vertical-align:middle;box-shadow:0 0 4px rgba(255,59,48,.5)}
       .trophy-description{font-size:10px;color:#b7bdc9;line-height:1.45;margin-top:5px;word-break:keep-all;white-space:pre-line}
       .trophy-progress{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:10px;color:#c3c8d4;white-space:nowrap}
       .trophy-track{width:45px;height:4px;background:#ffffff1c;border-radius:4px;overflow:hidden}.trophy-fill{height:100%;background:#a69bd4;border-radius:4px}
@@ -197,7 +221,7 @@ export default function TrophyScreen({ onClose, rows = [], totalTrophies, status
       <div className="trophy-list">
         {cardError && <p role="alert" style={{fontSize:12,textAlign:"center"}}>포스터 정보를 불러오지 못했습니다. 다시 눌러 주세요.</p>}
         {status !== 'ready' ? <div style={{padding:24,textAlign:'center',fontSize:13}}>{status === 'error' ? <><p>수집 현황을 불러오지 못했습니다.</p><button onClick={onRetry}>다시 시도</button></> : '수집 현황을 불러오는 중...'}</div> : missions.map(m=>{const complete=m.completed === true; const target=Number(m.required_count || 0); const count=complete ? target : Number(m.current_count || 0);return <section key={m.id} className={'trophy-row'+(complete?' complete':'')}>
-          <div className="trophy-mission-head"><div className="trophy-mission-copy"><div className="trophy-title">{m.title}</div><div className="trophy-description">{m.description}</div></div><div className="trophy-mission-status"><div className="trophy-progress"><div className="trophy-track" role="progressbar" aria-label={m.title} aria-valuemin={0} aria-valuemax={target} aria-valuenow={count}><div className="trophy-fill" style={{width:`${complete ? 100 : Number(m.progress_percent || 0)}%`}}/></div>{count} / {target}</div><div style={{display:"flex",alignItems:"center",gap:0,marginTop:5,fontSize:12,color:"#f4d18a"}}><img src="/icons/trophy_score.webp" alt="트로피" style={{width:19,height:19,objectFit:"contain"}}/>× {m.trophy_reward}</div>{complete&&<div className="trophy-done">완료</div>}</div></div>
+          <div className="trophy-mission-head"><div className="trophy-mission-copy"><div className="trophy-title">{m.title}{alertMissionIds.includes(String(m.id)) && <span className="trophy-new-dot" role="img" aria-label="새 미션 또는 진행 변경"/>}</div><div className="trophy-description">{m.description}</div></div><div className="trophy-mission-status"><div className="trophy-progress"><div className="trophy-track" role="progressbar" aria-label={m.title} aria-valuemin={0} aria-valuemax={target} aria-valuenow={count}><div className="trophy-fill" style={{width:`${complete ? 100 : Number(m.progress_percent || 0)}%`}}/></div>{count} / {target}</div><div style={{display:"flex",alignItems:"center",gap:0,marginTop:5,fontSize:12,color:"#f4d18a"}}><img src="/icons/trophy_score.webp" alt="트로피" style={{width:19,height:19,objectFit:"contain"}}/>× {m.trophy_reward}</div>{complete&&<div className="trophy-done">완료</div>}</div></div>
           {m.mission_type === "attendance" && <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{Array.from({length:target},(_,i)=><span key={i} style={{padding:"5px 8px",borderRadius:5,background:i<count?"#285b45":"#2b323e",color:i<count?"#a6f6c4":"#aeb5c3",fontSize:11}}>{i+1}일{i<count?" ✓":""}</span>)}</div>}
           {m.mission_type === "movie_set" && m.posters.some(Boolean) && (
 

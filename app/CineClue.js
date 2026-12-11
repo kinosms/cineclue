@@ -1688,13 +1688,50 @@ function restoreAppSnapshot(options = {}) {
     setSeenTrophies({ key: trophyStorageKey, count })
   }, [trophyStorageKey])
   const trophyTotal = Number(trophyData.total)
-  const hasNewTrophy = !!trophyStorageKey && trophyReady && Number.isFinite(trophyTotal) &&
-    seenTrophies?.key === trophyStorageKey && trophyTotal > seenTrophies.count
+  const missionStorageKey = trophyStorageKey ? `${trophyStorageKey}_missions_v1` : null
+  const [seenMissions, setSeenMissions] = useState(null)
+  const [visibleMissionAlerts, setVisibleMissionAlerts] = useState({ key: null, ids: [] })
   useEffect(() => {
-    if (!showTrophy || screen !== 'grade' || !trophyReady || !trophyStorageKey || !Number.isFinite(trophyTotal)) return
-    try { localStorage.setItem(trophyStorageKey, String(trophyTotal)) } catch {}
-    setSeenTrophies({ key: trophyStorageKey, count: trophyTotal })
-  }, [showTrophy, screen, trophyReady, trophyStorageKey, trophyTotal])
+    let rows = {}
+    try { rows = JSON.parse(localStorage.getItem(missionStorageKey) || '{}') || {} } catch {}
+    setSeenMissions({ key: missionStorageKey, rows })
+    setVisibleMissionAlerts({ key: missionStorageKey, ids: [] })
+  }, [missionStorageKey])
+  const missionSnapshot = Object.fromEntries(trophyData.rows.map(m => [String(m.id), {
+    count: Number(m.current_count || 0), completed: m.completed === true,
+    owned: (m.slots || []).filter(s => s.owned).map(s => String(s.movie_id))
+  }]))
+  const pendingMissionIds = trophyReady && missionStorageKey && seenMissions?.key === missionStorageKey
+    ? Object.keys(missionSnapshot).filter(id => {
+        const prev = seenMissions.rows[id], next = missionSnapshot[id]
+        return !prev || next.count > prev.count || (next.completed && !prev.completed) ||
+          next.owned.some(movieId => !(prev.owned || []).includes(movieId))
+      }) : []
+  const missionSnapshotJson = JSON.stringify(missionSnapshot)
+  const hasNewTrophy = !!trophyStorageKey && trophyReady && (
+    pendingMissionIds.length > 0 || (Number.isFinite(trophyTotal) &&
+    seenTrophies?.key === trophyStorageKey && trophyTotal > seenTrophies.count))
+  useEffect(() => {
+    if (!showTrophy || screen !== 'grade') {
+      setVisibleMissionAlerts(prev => prev.ids.length ? { key: missionStorageKey, ids: [] } : prev)
+      return
+    }
+    if (!trophyReady || !missionStorageKey || seenMissions?.key !== missionStorageKey) return
+    const snapshot = JSON.parse(missionSnapshotJson)
+    if (pendingMissionIds.length) {
+      setVisibleMissionAlerts(prev => ({ key: missionStorageKey,
+        ids: [...new Set([...(prev.key === missionStorageKey ? prev.ids : []), ...pendingMissionIds])] }))
+    }
+    if (JSON.stringify(seenMissions.rows) !== missionSnapshotJson) {
+      try { localStorage.setItem(missionStorageKey, missionSnapshotJson) } catch {}
+      setSeenMissions({ key: missionStorageKey, rows: snapshot })
+    }
+    if (Number.isFinite(trophyTotal) && seenTrophies?.key === trophyStorageKey && seenTrophies.count !== trophyTotal) {
+      try { localStorage.setItem(trophyStorageKey, String(trophyTotal)) } catch {}
+      setSeenTrophies({ key: trophyStorageKey, count: trophyTotal })
+    }
+  }, [showTrophy, screen, trophyReady, missionStorageKey, missionSnapshotJson, seenMissions, trophyStorageKey, trophyTotal, seenTrophies])
+
 
 
 
@@ -1927,6 +1964,45 @@ function confirmLevelTitle() {
     return () => { cancelled = true }
   }, [isHomeProfile, currentUser?.userId, authUser?.id, screen, networkBlocked])
 
+  // Record visits and refresh activity every five minutes during gameplay.
+  useEffect(() => {
+    if (!authUser?.id || !currentUser?.userId || networkBlocked || !supabase || String(authUser.id) !== String(currentUser.userId)) return
+    let disposed = false
+    let busy = false
+    let nativeActive = true
+    const touch = async () => {
+      if (disposed || busy || !nativeActive || document.visibilityState === 'hidden') return
+      busy = true
+      try {
+        const { error } = await supabase.rpc('cineclue_touch_activity')
+        if (error) console.warn('activity update failed', error)
+      } catch (error) {
+        console.warn('activity update failed', error)
+      } finally { busy = false }
+    }
+    void touch()
+    const timer = (screen === 'quiz' || screen === 'castingQuiz')
+      ? setInterval(() => void touch(), 5 * 60 * 1000) : null
+    const visibility = () => { if (document.visibilityState === 'visible') void touch() }
+    document.addEventListener('visibilitychange', visibility)
+    let listener
+    if (Capacitor.isNativePlatform()) {
+      App.addListener('appStateChange', ({ isActive }) => {
+        nativeActive = isActive
+        if (isActive) void touch()
+      }).then(handle => {
+        if (disposed) void handle.remove()
+        else listener = handle
+      }).catch(error => console.warn('activity listener failed', error))
+    }
+    return () => {
+      disposed = true
+      if (timer !== null) clearInterval(timer)
+      document.removeEventListener('visibilitychange', visibility)
+      if (listener) void listener.remove()
+    }
+  }, [authUser?.id, currentUser?.userId, networkBlocked, screen])
+
   const currentUserId = currentUser?.userId
   const lives = currentUser?.lives ?? 20
   const isDead = currentUser?.isDead ?? false
@@ -2098,7 +2174,7 @@ function confirmLevelTitle() {
       if (request !== rankingRequestRef.current) return
       const rows = []
       for (let offset = 0; ; offset += 500) {
-        const { data, error } = await safeQuery(supabase.rpc('cineclue_shared_ranking_v2').range(offset, offset + 499), 'full ranking')
+        const { data, error } = await safeQuery(supabase.rpc('cineclue_shared_ranking_v4').range(offset, offset + 499), 'full ranking')
         if (error) throw error
         rows.push(...data)
         if (data.length < 500) break
@@ -5778,6 +5854,11 @@ useEffect(() => {
 
       )
 
+      try {
+        const { error } = await supabase.rpc('cineclue_touch_activity')
+        if (error) console.warn('activity update failed', error)
+      } catch (error) { console.warn('activity update failed', error) }
+
     } else {
 
       saveUsers(updated)
@@ -6434,7 +6515,7 @@ useEffect(() => {
       {sharedCollection && rankingOrigin && <div style={{position:'fixed',inset:0,zIndex:101,background:'#242628',display:'flex',justifyContent:'center'}}><div style={{width:'100%',maxWidth:480}}><Collection networkBlocked={networkBlocked} onLoadFailure={handleCollectionFailure} key={sharedCollection.user_id} authUser={authUser} supabase={supabase} collectionTargetUserId={sharedCollection.user_id} collectionOwnerName={sharedCollection.nickname} onClose={() => setSharedCollection(null)} setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped} setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders} setWatchProviders={setWatchProviders}/></div></div>}
 
       {showTrophy && screen === 'grade' && authUser && (
-        <TrophyScreen totalTrophies={trophyReady ? trophyData.total : 0} onClose={() => setShowTrophy(false)} rows={trophyReady ? trophyData.rows : []} status={trophyData.userId === authUser.id ? trophyData.status : 'loading'} onRetry={() => setTrophyRetry(v => v + 1)}
+        <TrophyScreen alertMissionIds={[...new Set([...pendingMissionIds, ...(visibleMissionAlerts.key === missionStorageKey ? visibleMissionAlerts.ids : [])])]} totalTrophies={trophyReady ? trophyData.total : 0} onClose={() => setShowTrophy(false)} rows={trophyReady ? trophyData.rows : []} status={trophyData.userId === authUser.id ? trophyData.status : 'loading'} onRetry={() => setTrophyRetry(v => v + 1)}
           supabase={supabase} authUser={authUser} showMovieCard={showMovieCard}
           setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped}
           setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders}

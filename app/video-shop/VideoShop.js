@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import {useRouter} from 'next/navigation'
 import {irisNavigate,irisReveal,afterIrisReveal} from '../../library/videoShopTransition'
 import {Capacitor} from '@capacitor/core'
@@ -18,8 +19,29 @@ const wallPosters = [
  {title:'죠스',year:1975,tmdb:578,aliases:['죠스','Jaws'],left:64,width:16.5}
 ]
 const greetings=[['어서 와. 찾는 영화 제목을 말해봐.','처음 보는 얼굴이네. 어떤 영화 찾니?'],['또 왔네! 오늘은 어떤 영화야?','낯이 익네. 뭐 찾아줄까?'],['왔어? 오늘도 한 편 찾아줄까?','단골 손님 등장! 뭐 볼래?'],['이제 네 취향을 알 것 같은데?','오늘도 영화 얘기 좀 해볼까?'],['너한테 가게 열쇠 하나 줘야겠다.','우리 이제 영화 친구 맞지?']]
+const youngmanProfile = [
+ ['이름','영맨'],['나이','23세'],['성별','남성'],
+ ['거주지','서울'],['근무처','허리우드 비디오'],
+ ['직업','비디오 가게 아르바이트생'],['취미','영화 감상, 비디오테이프 수집'],
+ ['성격','유쾌하고 엉뚱한 수다쟁이'],['관심사','신작 영화, 배우들의 가십, 숨겨진 명작'],
+ ['특징','손님이 영화 이야기를 꺼내면 신이 나서 말이 많아진다.'],
+ ['좋아하는 영화','장르 불문 세계관과 캐릭터 설정이 튼튼한 영화'],
+ ['좋아하는 작품','백 투 더 퓨처, 진격의 거인 등']
+]
+function YoungmanProfile({onClose}) {
+ const dialog=useRef(null)
+ useEffect(()=>{const el=dialog.current;el.showModal();return()=>{if(el.open)el.close()}},[])
+ return createPortal(<dialog ref={dialog} className="vs-profile" aria-labelledby="vs-profile-title" onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
+  <article className="vs-profile-card">
+   <header><div><small>HOLLYWOOD VIDEO</small><h2 id="vs-profile-title">아르바이트 이력서</h2><p>영화매니아, 줄여서 영맨.</p></div><button type="button" aria-label="프로필 닫기" onClick={onClose}>×</button></header>
+   <div className="vs-profile-body"><img className="vs-profile-portrait" src={base+'keeper_idle.webp'} alt="영맨"/><dl>{youngmanProfile.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+   <section className="vs-profile-motto"><small>좌우명</small><h3>영화는 타이밍이다.</h3></section></div>
+  </article>
+ </dialog>,document.body)
+}
 export default function VideoShop({onClose} = {}){
  const router=useRouter()
+ const [profileOpen,setProfileOpen]=useState(false)
  const [entryReady,setEntryReady]=useState(false),[entryFade,setEntryFade]=useState(false)
  useEffect(()=>{
   let delay, fadeTimer
@@ -112,12 +134,23 @@ export default function VideoShop({onClose} = {}){
   state === 'missing' ? 'keeper_notfound' :
 
   'keeper_idle'
- return <main className="vs-shell"><div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}><img className="vs-bg" src={base+'background.webp'} alt=""/><a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a>{wallPosters.map(p=><button key={p.tmdb} type="button" className="vs-wall-poster" style={{left:`${p.left}%`,width:`${p.width}%`}} aria-label={`${p.title} 포스터`} disabled={!entryReady} onClick={()=>openWallPoster(p)}/>)}<img className="vs-keeper" src={base+sprite+'.webp'} alt="비디오가게 주인"/>{entryReady&&line&&<button className="vs-bubble" onClick={advance} disabled={state==='loading'||ready}><span>{line}</span>
+ return <main className="vs-shell"><div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}><img className="vs-bg" src={base+'background.webp'} alt=""/><a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a>{wallPosters.map(p=><button key={p.tmdb} type="button" className="vs-wall-poster" style={{left:`${p.left}%`,width:`${p.width}%`}} aria-label={`${p.title} 포스터`} disabled={!entryReady} onClick={()=>openWallPoster(p)}/>)}
+ <img className="vs-keeper" src={base+sprite+'.webp'} alt="영맨"/>
+ <img
+
+  className="vs-calendar"
+
+  src={base+'shopkeeper_carendar.webp'}
+
+  alt="탁상달력"
+
+/>
+ <img className="vs-returned-vhs" src={base+'shopkeeper_returned_vhs.webp'} alt="반납 비디오테이프 세 개" draggable={false}/><button type="button" className="vs-keeper-face" aria-label="영맨 프로필 보기" aria-haspopup="dialog" disabled={!entryReady||show||!!trailer} onClick={()=>{document.activeElement?.blur();playSound('click');setProfileOpen(true)}}/>{entryReady&&line&&<button className="vs-bubble" onClick={advance} disabled={state==='loading'||ready}><span>{line}</span>
  {(['greeting', 'missing', 'error', 'choice'].includes(state) ||
 
   (state === 'talk' && idx < dialogue.length - 1)) && (
 
   <small>▼</small>
 
-)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again" onClick={searchAgain}>다른 영화 검색</button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}</main>
+)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again" onClick={searchAgain}>다른 영화 검색</button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}{profileOpen&&<YoungmanProfile onClose={()=>setProfileOpen(false)}/>}</main>
 }

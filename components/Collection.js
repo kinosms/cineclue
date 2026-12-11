@@ -66,7 +66,10 @@ export default function Collection(props) {
     catch { return 'stack' }
   })
   const [sortType, setSortType] = useState(() => {
-    try { return localStorage.getItem('cineclue.collection.sort') === 'name' ? 'name' : 'recent' }
+    try {
+      const saved = localStorage.getItem('cineclue.collection.sort')
+      return saved === 'name' || saved === 'release' ? saved : 'recent'
+    }
     catch { return 'recent' }
   })
   useEffect(() => {
@@ -619,9 +622,7 @@ export default function Collection(props) {
                 playSound('arrange')
                 setFilterLoading(true)
                 setSortType(v =>
-                    v === 'recent'
-                      ? 'name'
-                      : 'recent'
+                    v === 'recent' ? 'name' : v === 'name' ? 'release' : 'recent'
                   )
               }}
               style={{
@@ -638,11 +639,7 @@ export default function Collection(props) {
               }}
             >
 
-              {sortType === 'recent'
-
-                ? '등록순'
-
-                : '이름순'}
+              {sortType === 'recent' ? '등록순' : sortType === 'name' ? '이름순' : '개봉순'}
 
             </button>
 
@@ -708,6 +705,18 @@ export default function Collection(props) {
           </div>
 
         </div>
+
+        {sortType === 'release' && (
+          <div style={{
+            fontSize: 10,
+            color: 'rgba(255,255,255,0.55)',
+            textAlign: 'right',
+            lineHeight: 1.5,
+            marginBottom: 4
+          }}>
+            ※ TMDB 개봉일 기준으로 정렬되며, 실제 개봉일과 차이가 있을 수 있습니다.
+          </div>
+        )}
 
       </div>
 

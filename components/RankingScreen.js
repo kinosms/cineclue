@@ -59,6 +59,16 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
     if (!r || !authUser || String(r.user_id) === String(authUser.id) || r.collection_shared !== true) return null
     return <button onClick={() => { playSound('click'); onOpenCollection?.(r) }} style={{height:16,padding:'0 3px',border:0,borderRadius:3,fontSize:'0.48rem',fontWeight:700,background:'#80551f',color:'#fff5df',cursor:'pointer',whiteSpace:'nowrap'}}>컬렉션 보러가기</button>
   }
+  const renderActivity = row => {
+    const date = row?.last_active_date
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+    const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+    const days = Math.round((Date.parse(today) - Date.parse(date)) / 86400000)
+    if (!Number.isFinite(days) || days < 0) return null
+    const recent = row.is_recently_active === true
+    const label = recent ? '● 게임중' : days === 0 ? '오늘' : days === 1 ? '어제' : days < 7 ? `${days}일 전` : date.slice(0,4) !== today.slice(0,4) ? date.replace(/-/g, '.') : date.slice(5).replace('-', '.')
+    return <span style={{fontSize:'0.58rem',fontWeight:500,whiteSpace:'nowrap',color:recent ? (darkPanel ? '#8ee6a2' : '#28723b') : (darkPanel ? '#c0c0c0' : '#68635c')}}> · 최근접속일 : {label}</span>
+  }
   const renderTrophies = r => <span style={{display:'flex',alignItems:'center',gap:3,fontSize:'0.7rem',fontWeight:700}}><img src="/icons/trophy_score.webp" alt="트로피" style={{width:17,height:17,objectFit:'contain'}}/>{Number(r?.trophy_count || 0).toLocaleString()}개</span>
   const sorted = [...(ranking || [])].map(r => String(r.user_id) === String(currentUser?.userId) ? {...r, score: displayScore ?? r.score} : r).filter(r => !isCollection || Number(r.poster_count) > 0).sort((a,b) =>
     (isCollection ? Number(b.poster_count || 0) - Number(a.poster_count || 0) : Number(b.score || 0) - Number(a.score || 0)) ||
@@ -754,7 +764,7 @@ return () => {
 
     }}>
 
-      Lv.{Math.floor(Math.max(0, Number(r.score) || 0) / 50000) + 1}
+      Lv.{Math.floor(Math.max(0, Number(r.score) || 0) / 50000) + 1}{renderActivity(r)}
 
     </div>
 
@@ -985,7 +995,7 @@ return () => {
                               ? '#78efff'
                               : '#8B6332'
                           }}>
-                            Lv.{level}
+                            Lv.{level}{renderActivity(myRankData)}
                           </div>
                         </div>
                           {/* 내 점수 및 최고 연속 정답 기록 */}
