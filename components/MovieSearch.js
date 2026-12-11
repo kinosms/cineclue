@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { trackEvent } from '../library/analytics'
 import { playSound } from '../library/audioManager'
 
 const Keyboard = registerPlugin('Keyboard')
@@ -160,6 +161,7 @@ export default function MovieSearch({ supabase, normalize, onOpenMovie, active }
     if (request.current) return
     if (!query.trim()) { input.current?.blur(); reset(); return }
     if (notice) return
+    trackEvent('movie_search', {source:'home'})
     const movie = selected || catalog?.find(m => normalize(m.title) === keyword)
     if (!movie) {
       setNotice(catalog ? '포스터가 없습니다' : '영화 목록을 준비 중입니다')

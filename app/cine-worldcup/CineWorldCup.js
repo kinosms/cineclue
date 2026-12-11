@@ -8,6 +8,7 @@ import { irisNavigate, irisReveal } from '../../library/videoShopTransition'
 import { playSound, playBgm, stopBgm, setBgmEnabled, setSfxEnabled, pauseAudioForBackground, preloadWorldcupAudio, stopSound } from '../../library/audioManager'
 import { supabase } from '../../library/supabase'
 import { GENRES, PERIODS, TOURNAMENT_SIZE, posterUrl, newRound, advance } from './worldcupUtils'
+import { trackEvent } from '../../library/analytics'
 import './CineWorldCup.css'
 
 const GENRE_DETAILS = {
@@ -20,8 +21,8 @@ const GENRE_DETAILS = {
   thriller: '미스터리 · 스릴러',
 }
 
-const ROUND_DESCRIPTIONS=['50편 중 본선 진출작 25편을 선정합니다','25편 중 13편을 선정합니다','13편 중 7편을 선정합니다','준결승에 진출할 4편을 선정합니다','결승에 진출할 2편을 선정합니다','당신의 최고의 영화를 선정합니다']
-const ROUND_LABELS = ['예선','본선 1라운드','본선 2라운드','최종 본선','준결승','결승']
+const ROUND_DESCRIPTIONS=['64편 중 32편을 선정합니다','32편 중 16편을 선정합니다','16편 중 8편을 선정합니다','준결승에 진출할 4편을 선정합니다','결승에 진출할 2편을 선정합니다','당신의 최고의 영화를 선정합니다']
+const ROUND_LABELS = ['64강','32강','16강','8강','4강','결승']
 
 function preload(movie, cache) {
   const url=posterUrl(movie.poster_path)
@@ -73,6 +74,8 @@ export default function CineWorldCup(){
 }
 
 function WorldCupGame(){
+  const analyticsVisited = useRef(false)
+  useEffect(()=>{if(!analyticsVisited.current){analyticsVisited.current=true;trackEvent('worldcup_visit')}},[])
   const router=useRouter()
   const inactive=useRef(false), pausedAt=useRef(null), exiting=useRef(false)
   const gameAudio=useRef(null)
@@ -156,13 +159,14 @@ function WorldCupGame(){
       const {data:mission,error:missionError}=await supabase.rpc('cineclue_trophy_missions_v2')
       if(missionError)throw missionError
       if(!mission?.unlocked_modes?.includes('worldcup'))throw new Error('영화 포스터 50장을 수집하면 씨네월드컵이 열립니다.')
-      const {data,error:rpcError}=await supabase.rpc('cineclue_worldcup_candidates',{p_genre:genre,p_period:period})
+      const {data,error:rpcError}=await supabase.rpc('cineclue_worldcup_candidates_v2',{p_genre:genre,p_period:period})
       if(rpcError)throw rpcError
-      if(!Array.isArray(data)||data.length!==TOURNAMENT_SIZE||new Set(data.map(m=>m.movie_id)).size!==TOURNAMENT_SIZE||data.some(m=>!m.poster_path?.trim()))throw new Error('유효한 후보 영화 50편을 가져오지 못했습니다.')
+      if(!Array.isArray(data)||data.length!==TOURNAMENT_SIZE||new Set(data.map(m=>m.movie_id)).size!==TOURNAMENT_SIZE||data.some(m=>!m.poster_path?.trim()))throw new Error('유효한 후보 영화 64편을 가져오지 못했습니다.')
       const first=newRound(data,0,{original:data,sessionId:crypto.randomUUID(),matches:[],eliminated:{}})
       await Promise.all(first.queue.slice(0,2).map(m=>preload(m,cache.current)))
       if(token!==run.current)return
       stopWorldcupSfx();gameAudio.current='worldcupBgm';if(!inactive.current)playBgm(gameAudio.current,0.25)
+      trackEvent('worldcup_start',{roundId:first.sessionId,mode:genre,source:period,userId:auth.session.user.id})
       setAggregate(null);setCeremony(false);setSaveAttempt(0);setSaveError('');setPhase('waiting');setGame(first)
     }catch(e){if(token===run.current)setError(e.message||'영화를 불러오지 못했습니다.')}
     finally{if(token===run.current){busy.current=false;setLoading(false)}}
@@ -213,6 +217,7 @@ function WorldCupGame(){
       try{
         const {data,error}=await supabase.rpc('cineclue_worldcup_save',{p_id:game.sessionId,p_genre:genre,p_period:period,p_candidates:game.original.map(m=>m.movie_id),p_ranks:game.ranks.map(m=>m.movie_id),p_matches:game.matches})
         if(error)throw error
+        trackEvent('worldcup_complete',{roundId:game.sessionId,mode:genre,source:period})
         if(!cancelled)setAggregate(data)
       }catch(e){if(!cancelled)setSaveError(e.message||'결과 저장 실패')}
       finally{await delay;if(!cancelled&&!exiting.current){setCeremony(saveAttempt===0);setSpinning(false)}}
@@ -227,7 +232,11 @@ function WorldCupGame(){
   return <div className="cw-shop-frame"><main className={`cw-shell ${!game?(rankingOpen?'cw-result-shell cw-ranking-shell':'cw-selection-shell'):''} ${game?.champion?'cw-result-shell':''} ${game&&!game.champion?`cw-game-shell ${game.round===5?'cw-final-shell':''}`:''}`}><section className={`cw-stage ${!game&&rankingOpen?'cw-result-stage cw-ranking-stage':game && !game.champion ? 'cw-playing cw-state-'+phase.replace('-auto','-win') : game?.champion?`cw-result-stage ${(spinning||(!aggregate&&!saveError))?'cw-spinning-stage':''} ${ceremony?'cw-ceremony':''}`:''}`}>
     {game?<>
       {game.champion?<>
-        <a className="cw-back cw-close" href="/" onClick={exit} aria-label="닫기">×</a>
+        {!spinning && (aggregate || saveError) && (
+
+  <a className="cw-back cw-close" href="/" onClick={exit} aria-label="닫기">×</a>
+
+)}
         {(spinning||(!aggregate&&!saveError))?<div className="cw-spinner" role="status" aria-label="결과 집계 중"><div className="cw-spinner-wall">{Array.from({length:4},(_,row)=><div className="cw-spinner-lane" key={row} style={{"--lane":row}}>{game.original.filter((_,i)=>i%4===row).map(m=><img key={m.movie_id} src={posterUrl(m.poster_path)} alt=""/>)}</div>)}</div></div>:<>
         <header className="cw-result-header"><h1 className="cw-brand">씨네월드컵</h1><p className="cw-topic">{summary}</p></header>
         <div className="cw-results">{[[1,0,2],[3,4,5],[6,7,8,9]].map((row,i)=><div className={`cw-result-row ${i===0?'cw-podium':i===1?'cw-row-2':'cw-row-3'}`} key={i}>{row.map(n=>{const m=game.ranks[n];return m&&<article key={m.movie_id} className={`cw-rank cw-rank-${n+1}`} onAnimationEnd={e=>{if(n===0&&e.target===e.currentTarget&&e.animationName==='cw-champion-impact'&&!inactive.current&&!exiting.current)playSound('winnerReveal',0.65)}}><b>{n+1}위</b><div className="cw-result-poster"><img src={posterUrl(m.poster_path)} alt={m.title}/></div><small>{m.title}</small></article>})}</div>)}</div>
@@ -255,7 +264,7 @@ function WorldCupGame(){
       <header className="cw-selection-header"><h1>씨네월드컵</h1><p className="cw-selection-summary">{summary}</p><p className="cw-selection-question">당신의 인생 영화는?</p></header>
       <section aria-label="장르 선택"><h2>장르 선택</h2><div className="cw-grid cw-genre-grid">{GENRES.map(g=><button type="button" key={g.key} disabled={loading} aria-pressed={genre===g.key} onClick={()=>{playSound('click');if(genre!==g.key){setRanking(null);setGenre(g.key)}}}><strong>{g.label}</strong><small>{GENRE_DETAILS[g.key]}</small></button>)}</div></section>
       <section aria-label="기간 선택"><h2>기간 선택</h2><div className="cw-grid cw-period-grid">{PERIODS.map(p=><button type="button" key={p.key} disabled={loading} aria-pressed={period===p.key} onClick={()=>{playSound('click');if(period!==p.key){setRanking(null);setPeriod(p.key)}}}>{p.label}</button>)}</div></section>
-      <div className="cw-selection-actions"><button className="cw-start cw-selection-start" disabled={loading} onClick={start}>{loading?'영화 준비 중…':'월드컵 시작'}</button><button className="cw-start cw-selection-start cw-ranking-button" disabled={loading||!rankingReady} onClick={()=>{if(rankingReady&&!loading)setRankingOpen(true)}}>통합 랭킹</button></div>{error&&<p className="cw-error" role="alert">{error}</p>}
+      <div className="cw-selection-actions"><button className="cw-start cw-selection-start" disabled={loading} onClick={start}>{loading?'영화 준비 중…':'64강 시작'}</button><button className="cw-start cw-selection-start cw-ranking-button" disabled={loading||!rankingReady} onClick={()=>{if(rankingReady&&!loading)setRankingOpen(true)}}>통합 랭킹</button></div>{error&&<p className="cw-error" role="alert">{error}</p>}
     </>}
   </section></main></div>
 }

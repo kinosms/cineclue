@@ -1,4 +1,5 @@
 'use client'
+import { trackEvent } from '../library/analytics'
 import { playSound } from '../library/audioManager'
 import SettingsMenu from './SettingsMenu'
 import { useRef, useEffect } from 'react'
@@ -341,6 +342,7 @@ async function handleModeStart(m) {
   <button
     aria-label="프로필"
     onClick={() => {
+      trackEvent('profile_click', {userId:authUser?.id, source:'home'})
       playSound('click')
 
       if (!currentUser) {
@@ -388,6 +390,7 @@ async function handleModeStart(m) {
   <button
     aria-label="컬렉션"
     onClick={() => {
+      trackEvent('collection_click', {userId:authUser?.id, source:'home'})
       playSound('click')
 
       if (!authUser) {
@@ -428,6 +431,7 @@ async function handleModeStart(m) {
   <button
     aria-label="트로피"
     onClick={() => {
+      trackEvent('trophy_click', {userId:authUser?.id, source:'home'})
       playSound('click')
       if (!authUser) {
         showAppToast('로그인 후 이용 가능합니다')
@@ -462,6 +466,7 @@ async function handleModeStart(m) {
   <button
     aria-label="랭킹"
     onClick={() => {
+      trackEvent('ranking_click', {userId:authUser?.id, source:'home'})
       playSound('click')
       onOpenRanking()
     }}

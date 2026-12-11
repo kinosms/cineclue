@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react'
 import { saveOnce, restorePendingWrites, pausePendingWrites, resumePendingWrites, discardPendingWrites } from '../library/pendingWrites'
 import NetworkOverlay from '../components/NetworkOverlay'
 import { watchNetwork, monitoredFetch, networkFailed, markNetworkFailure } from '../library/networkManager'
+import { trackEvent, analyticsId } from '../library/analytics'
 import { supabase, ENABLE_SOCIAL_LOGIN } from '../library/supabase'
 import FlashLetterHint from './FlashLetterHint'
 import IntroScreen from '../components/IntroScreen'
@@ -2313,6 +2314,35 @@ function confirmLevelTitle() {
   const [recommendMovie, setRecommendMovie] = useState(null)
   const [timerStartedAt, setTimerStartedAt] = useState(null)
   const [questionReady, setQuestionReady] = useState(false)
+  const analyticsRound = useRef(null)
+  useEffect(() => {
+    if (authUser?.id) trackEvent('app_visit', {userId: authUser.id})
+  }, [authUser?.id])
+  useEffect(() => {
+    const r = analyticsRound.current
+    if (!r || r.userId !== authUser?.id) return
+    if (screen === 'result' && r.started && !r.completed) {
+      r.completed = true
+      trackEvent('mode_complete', {userId:r.userId, roundId:r.id, mode:r.mode})
+    }
+    if (screen !== 'quiz' || !questionReady || loading || !pool[qi]?.id || !isValidQuizData(pool[qi])) return
+    if (!r.started) {
+      r.started = true
+      trackEvent('mode_start', {userId:r.userId, roundId:r.id, mode:r.mode})
+    }
+    if (!r.questions.has(qi)) {
+      const questionId = analyticsId()
+      r.questions.set(qi, {id:questionId, movieId:pool[qi].id, answered:false})
+      trackEvent('question_view', {userId:r.userId, roundId:r.id, questionId, mode:r.mode, movieId:pool[qi].id})
+    }
+  }, [screen, questionReady, loading, pool, qi, authUser?.id])
+  function analyticsAnswer(movie, correct) {
+    const r = analyticsRound.current, q = r?.questions.get(qi)
+    if (!q || q.answered || q.movieId !== movie.id || r.userId !== authUser?.id) return
+    q.answered = true
+    trackEvent('question_answer', {userId:r.userId, roundId:r.id, questionId:q.id, mode:r.mode, movieId:movie.id, correct})
+  }
+
   const [trailerKey, setTrailerKey] = useState(null)
   const [animateStats, setAnimateStats]
     = useState(false)
@@ -4707,6 +4737,10 @@ const goNextCastingQuiz = () => {
       return
     }
     collectionRoundRef.current = {userId: String(currentUser.userId), acquired: 0, shown: 0, pending: new Set()}
+    analyticsRound.current = null
+    if (selectedGrade !== 'casting' && authUser?.id) {
+      try { analyticsRound.current = {id:analyticsId(), userId:authUser.id, mode:selectedGrade, questions:new Map(), started:false, completed:false} } catch {}
+    }
     if (selectedGrade === 'casting') {
       setLoading(true)
       setShowSpinner(true)
@@ -5104,6 +5138,7 @@ const goNextCastingQuiz = () => {
       let gained = 0
 
       if (correct) {
+        analyticsAnswer(m, true)
         playSound('correct')
 
         // 정답 영화 포스터 자동 수집
@@ -5245,6 +5280,7 @@ const goNextCastingQuiz = () => {
           return
         }
 
+        analyticsAnswer(m, false)
         savePlayLog({
           supabase,
           userId: String(currentUser.userId),
@@ -5327,6 +5363,7 @@ const goNextCastingQuiz = () => {
     return
   }
 
+  analyticsAnswer(m, false)
   const willDie = (currentUser?.lives ?? 20) <= 1
   const nextLivesForDb = Math.max((currentUser?.lives ?? 20) - 1, 0)
   const genreValue = m?.final_genre || '기타'
