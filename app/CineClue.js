@@ -1698,7 +1698,8 @@ function restoreAppSnapshot(options = {}) {
     setVisibleMissionAlerts({ key: missionStorageKey, ids: [] })
   }, [missionStorageKey])
   const missionSnapshot = Object.fromEntries(trophyData.rows.map(m => [String(m.id), {
-    count: Number(m.current_count || 0), completed: m.completed === true,
+    // Collection-count missions notify only on registration and completion.
+    count: m.mission_type === 'collection_count' ? 0 : Number(m.current_count || 0), completed: m.completed === true,
     owned: (m.slots || []).filter(s => s.owned).map(s => String(s.movie_id))
   }]))
   const pendingMissionIds = trophyReady && missionStorageKey && seenMissions?.key === missionStorageKey
@@ -4435,12 +4436,12 @@ useEffect(() => {
     if (g === '2000s') query = query.gte('year', 2000).lt('year', 2010)
     if (g === '1990s') query = query.gte('year', 1990).lt('year', 2000)
     if (g === 'old') query = query.lt('year', 1990)
-    if (g === 'horror') query = query.ilike('genre', '%공포%')
+    if (g === 'horror') query = query.ilike('final_genre', '%공포%')
     if (g === 'hk') query = query.or('country.ilike.%홍콩%,country.ilike.%중국%,country.ilike.%대만%,country.ilike.%일본%')
-    if (g === 'sf') query = query.ilike('genre', '%SF%')
+    if (g === 'sf') query = query.ilike('final_genre', '%SF%')
     if (g === 'kr') query = query.ilike('country', '%한국%')
-    if (g === 'anime') query = query.ilike('genre', '%애니%')
-    if (g === 'thriller') query = query.ilike('genre', '%스릴러%')
+    if (g === 'anime') query = query.eq('final_genre', '애니메이션')
+    if (g === 'thriller') query = query.eq('final_genre', '미스터리/스릴러')
     if (g === 'romance') query = query.eq('final_genre', '로맨스')
     if (g === 'action') query = query.ilike('final_genre', '%액션%')
     if (g === 'comedy') query = query.ilike('final_genre', '%코미디%')
@@ -4588,11 +4589,8 @@ async function createCastingQuiz() {
       Math.abs(Number(candidate.year) - Number(movie.year)) <= 8
 
     const sameGenre =
-      movie.genre &&
-      candidate.genre &&
-      candidate.genre
-        .split(',')
-        .some(g => movie.genre.includes(g.trim()))
+      movie.final_genre &&
+      candidate.final_genre === movie.final_genre
 
     if (sameCountry || nearYear || sameGenre) {
       decoyMovies.push(candidate)

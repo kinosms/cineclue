@@ -1,0 +1,261 @@
+'use client'
+import { useState, useRef, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { Capacitor } from '@capacitor/core'
+import { App } from '@capacitor/app'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import { irisNavigate, irisReveal } from '../../library/videoShopTransition'
+import { playSound, playBgm, stopBgm, setBgmEnabled, setSfxEnabled, pauseAudioForBackground, preloadWorldcupAudio, stopSound } from '../../library/audioManager'
+import { supabase } from '../../library/supabase'
+import { GENRES, PERIODS, TOURNAMENT_SIZE, posterUrl, newRound, advance } from './worldcupUtils'
+import './CineWorldCup.css'
+
+const GENRE_DETAILS = {
+  all: '애니메이션 제외',
+  drama_romance: '드라마 · 로맨스',
+  action: 'SF액션 · 판타지액션 · 액션코미디 포함',
+  comedy: '액션코미디 포함',
+  horror: 'SF공포 · 판타지공포 포함',
+  sf_fantasy: 'SF·판타지의 액션·공포 등 포함',
+  thriller: '미스터리 · 스릴러',
+}
+
+const ROUND_DESCRIPTIONS=['50편 중 본선 진출작 25편을 선정합니다','25편 중 13편을 선정합니다','13편 중 7편을 선정합니다','준결승에 진출할 4편을 선정합니다','결승에 진출할 2편을 선정합니다','당신의 최고의 영화를 선정합니다']
+const ROUND_LABELS = ['예선','본선 1라운드','본선 2라운드','최종 본선','준결승','결승']
+
+function preload(movie, cache) {
+  const url=posterUrl(movie.poster_path)
+  if(cache.has(url)) return cache.get(url)
+  const promise=new Promise((resolve,reject)=>{
+    const img=new Image()
+    const timer=setTimeout(()=>reject(new Error('포스터 응답 시간이 초과되었습니다.')),12000)
+    img.onload=async()=>{try { if(img.decode) await img.decode(); resolve(img) } catch(e){reject(e)} finally{clearTimeout(timer)}}
+    img.onerror=()=>{clearTimeout(timer);reject(new Error('포스터를 불러오지 못했습니다.'))}
+    img.src=url
+  }).catch(e=>{cache.delete(url);throw e})
+  cache.set(url,promise)
+  return promise
+}
+function Poster({movie, side, disabled, onClick, onImpact}) {
+  return <button type="button" className={`cw-movie cw-${side}`} disabled={disabled} onClick={onClick} onAnimationEnd={e=>{if(e.target===e.currentTarget&&e.animationName==='cw-hard-slam')onImpact?.()}}>
+    <div className="cw-poster"><img src={posterUrl(movie.poster_path)} alt={`${movie.title} 포스터`} draggable={false}/></div>
+    <strong>{movie.title}</strong><small>{movie.year}</small>
+  </button>
+}
+export default function CineWorldCup(){
+  const router=useRouter()
+  const [access,setAccess]=useState('checking')
+  const [retry,setRetry]=useState(0)
+  useEffect(()=>{
+    let cancelled=false
+    irisReveal()
+    async function check(){
+      try{
+        const {data:auth,error:authError}=await supabase.auth.getSession()
+        if(authError)throw authError
+        if(!auth?.session){if(!cancelled)setAccess('locked');return}
+        const {data,error}=await supabase.rpc('cineclue_trophy_missions_v2')
+        if(error)throw error
+        if(!Array.isArray(data?.unlocked_modes))throw new Error('Invalid mission data')
+        if(!cancelled)setAccess(data.unlocked_modes.includes('worldcup')?'allowed':'locked')
+      }catch{if(!cancelled)setAccess('error')}
+    }
+    check()
+    return()=>{cancelled=true}
+  },[retry])
+  if(access==='allowed')return <WorldCupGame/>
+  return <div className="cw-shop-frame"><main className="cw-shell cw-selection-shell"><section className="cw-stage" style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',gap:16,padding:24,textAlign:'center'}}>
+    <h1>씨네월드컵</h1>
+    <p role="status">{access==='checking'?'미션 정보를 확인 중입니다.':access==='error'?'미션 정보를 불러오지 못했습니다.':'영화 포스터 50장을 수집하면 씨네월드컵이 열립니다.'}</p>
+    {access==='error'&&<button className="cw-start" onClick={()=>{setAccess('checking');setRetry(x=>x+1)}}>다시 시도</button>}
+    <button className="cw-start" onClick={()=>{playSound('click');irisNavigate(router,'/')}}>메인 화면으로</button>
+  </section></main></div>
+}
+
+function WorldCupGame(){
+  const router=useRouter()
+  const inactive=useRef(false), pausedAt=useRef(null), exiting=useRef(false)
+  const gameAudio=useRef(null)
+  const stopWorldcupSfx=()=>['posterImpact','roundStart','winnerReveal'].forEach(stopSound)
+  const phaseRef=useRef('waiting')
+  function exit(e){
+    e.preventDefault()
+    if(exiting.current)return
+    exiting.current=true;gameAudio.current=null;stopBgm();stopWorldcupSfx();run.current++;lock.current=true;clearTimeout(transition.current)
+    playSound('click')
+    try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}
+    document.activeElement?.blur()
+    irisNavigate(router,'/')
+  }
+  useEffect(()=>{
+    irisReveal();stopBgm();gameAudio.current='worldcupIntro';preloadWorldcupAudio()
+    let disposed=false,nativeInactive=false,pageHidden=false,listener,stateChanged=false
+    const sync=()=>{
+      if(disposed)return
+      const hidden=nativeInactive||pageHidden||document.hidden
+      inactive.current=hidden
+      if(hidden){
+        pauseAudioForBackground()
+        if(phaseRef.current==='play'&&pausedAt.current===null)pausedAt.current=performance.now()
+      }else{
+        if(pausedAt.current!==null){deadline.current+=performance.now()-pausedAt.current;pausedAt.current=null}
+        if(gameAudio.current&&!exiting.current)playBgm(gameAudio.current,0.25)
+      }
+    }
+    const hide=()=>{pageHidden=true;sync()},show=()=>{pageHidden=false;sync()}
+    document.addEventListener('visibilitychange',sync)
+    window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show)
+    if(Capacitor.isNativePlatform()){
+      nativeInactive=true
+      App.addListener('appStateChange',({isActive})=>{stateChanged=true;nativeInactive=!isActive;sync()}).then(h=>{if(disposed)h.remove();else listener=h}).catch(()=>{if(!disposed){nativeInactive=false;sync()}})
+      App.getState().then(({isActive})=>{if(!disposed&&!stateChanged){nativeInactive=!isActive;sync()}}).catch(()=>{if(!disposed&&!stateChanged){nativeInactive=false;sync()}})
+    }
+    const syncSettings=()=>{try{setBgmEnabled(localStorage.getItem('cineclue_bgm')!=='off');setSfxEnabled(localStorage.getItem('cineclue_sfx')!=='off')}catch{};sync()}
+    window.addEventListener('storage',syncSettings)
+    syncSettings()
+    return()=>{disposed=true;gameAudio.current=null;window.removeEventListener('storage',syncSettings);listener?.remove();document.removeEventListener('visibilitychange',sync);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);stopBgm();stopWorldcupSfx()}
+  },[])
+  const [genre,setGenre]=useState('all'), [period,setPeriod]=useState('all')
+  const [game,setGame]=useState(null), [loading,setLoading]=useState(false), [error,setError]=useState('')
+  const [phase,setPhase]=useState('waiting'), [remaining,setRemaining]=useState(5000), [attempt,setAttempt]=useState(0)
+  const [aggregate,setAggregate]=useState(null), [spinning,setSpinning]=useState(false), [saveAttempt,setSaveAttempt]=useState(0), [saveError,setSaveError]=useState('')
+  const [ceremony,setCeremony]=useState(false)
+  const [ranking,setRanking]=useState(null), [rankingOpen,setRankingOpen]=useState(false)
+  const rankingReady=ranking?.genre===genre&&ranking?.period===period&&ranking.movies?.length>0
+  useEffect(()=>{
+    if(game)return
+    let cancelled=false
+    setRanking(null)
+    async function fetchRanking(){
+      try{
+        const {data,error}=await supabase.rpc('cineclue_worldcup_ranking',{p_genre:genre,p_period:period})
+        if(error)throw error
+        if(!cancelled&&data?.genre===genre&&data?.period===period&&Array.isArray(data.movies))setRanking(data)
+      }catch{if(!cancelled)setRanking(null)}
+    }
+    fetchRanking()
+    return()=>{cancelled=true}
+  },[genre,period,game])
+  const lastRound=useRef(null)
+  const cache=useRef(new Map()), busy=useRef(false), lock=useRef(true), deadline=useRef(0), transition=useRef(null), run=useRef(0)
+  const roundKey=game?`${game.sessionId}-${game.round}-${game.placementRank||0}`:''
+  const roundLabel=game?.round===6?`${game.placementRank}${game.placementEnd===game.placementRank+1?'·':'~'}${game.placementEnd}위 결정전`:ROUND_LABELS[game?.round]
+  const roundDescription=game?.round===6?`${game.placementRank}~${game.placementEnd}위 영화를 선정합니다`:ROUND_DESCRIPTIONS[game?.round]
+  const summary=`나만의 ${period==='all'?'역대':PERIODS.find(p=>p.key===period).label}${genre==='all'?'':' '+GENRES.find(g=>g.key===genre).label} 영화 베스트`
+  useEffect(()=>()=>{run.current++;clearTimeout(transition.current)},[])
+  const rankingSummary=summary.replace(/^나만의 /,'')
+  async function start(){
+    if(busy.current)return
+    playSound('click')
+    busy.current=true;setLoading(true);setError('');cache.current.clear()
+    const token=++run.current
+    try{
+      const {data:auth,error:authError}=await supabase.auth.getSession()
+      if(authError)throw authError
+      if(!auth?.session)throw new Error('씨네클루 메인 화면에서 먼저 접속해 주세요.')
+      const {data:mission,error:missionError}=await supabase.rpc('cineclue_trophy_missions_v2')
+      if(missionError)throw missionError
+      if(!mission?.unlocked_modes?.includes('worldcup'))throw new Error('영화 포스터 50장을 수집하면 씨네월드컵이 열립니다.')
+      const {data,error:rpcError}=await supabase.rpc('cineclue_worldcup_candidates',{p_genre:genre,p_period:period})
+      if(rpcError)throw rpcError
+      if(!Array.isArray(data)||data.length!==TOURNAMENT_SIZE||new Set(data.map(m=>m.movie_id)).size!==TOURNAMENT_SIZE||data.some(m=>!m.poster_path?.trim()))throw new Error('유효한 후보 영화 50편을 가져오지 못했습니다.')
+      const first=newRound(data,0,{original:data,sessionId:crypto.randomUUID(),matches:[],eliminated:{}})
+      await Promise.all(first.queue.slice(0,2).map(m=>preload(m,cache.current)))
+      if(token!==run.current)return
+      stopWorldcupSfx();gameAudio.current='worldcupBgm';if(!inactive.current)playBgm(gameAudio.current,0.25)
+      setAggregate(null);setCeremony(false);setSaveAttempt(0);setSaveError('');setPhase('waiting');setGame(first)
+    }catch(e){if(token===run.current)setError(e.message||'영화를 불러오지 못했습니다.')}
+    finally{if(token===run.current){busy.current=false;setLoading(false)}}
+  }
+  useEffect(()=>{
+    if(!game||game.champion)return
+    let cancelled=false, intro, reveal
+    lock.current=true;const announce=lastRound.current!==roundKey;setPhase(announce?'round':'waiting');setRemaining(5000);setError('')
+    if(announce&&!inactive.current&&!exiting.current)playSound('roundStart',0.5)
+    const token=run.current
+    const announcement=announce?new Promise(resolve=>{reveal=setTimeout(resolve,1700)}):Promise.resolve()
+    Promise.all([announcement,...game.queue.slice(0,2).map(m=>preload(m,cache.current))]).then(()=>{
+      if(cancelled||token!==run.current||exiting.current)return
+      lastRound.current=roundKey;setPhase('intro')
+      intro=setTimeout(()=>{if(cancelled||token!==run.current||exiting.current)return;deadline.current=performance.now()+5000;pausedAt.current=inactive.current?performance.now():null;phaseRef.current='play';lock.current=false;setPhase('play')},1100)
+      game.queue.slice(2,8).forEach(m=>preload(m,cache.current).catch(()=>{}))
+    }).catch(e=>{if(!cancelled&&token===run.current&&!exiting.current)setError(e.message)})
+    return()=>{cancelled=true;clearTimeout(intro);clearTimeout(reveal)}
+  },[game,attempt])
+  function finish(choice){
+    if(lock.current||!game||inactive.current||exiting.current)return
+    lock.current=true;phaseRef.current='waiting';pausedAt.current=null
+    const timedOut=choice===null||performance.now()>=deadline.current
+    const winner=timedOut?(Math.random()<0.5?0:1):choice
+    const token=run.current
+    const valid=()=>token===run.current&&!exiting.current
+    const showWinner=()=>{
+      if(!valid())return
+      setPhase(timedOut?(winner===0?'left-auto':'right-auto'):(winner===0?'left-win':'right-win'))
+      transition.current=setTimeout(()=>{if(!valid())return;setPhase('waiting');setGame(g=>g?advance(g,winner):null)},850)
+    }
+    if(timedOut){setRemaining(0);setPhase('timeout');transition.current=setTimeout(showWinner,500)}
+    else{playSound('click');showWinner()}
+  }
+  useEffect(()=>{
+    if(phase!=='play')return
+    const tick=()=>{if(inactive.current||exiting.current)return;const left=Math.max(0,deadline.current-performance.now());setRemaining(left);if(left<=0)finish(null)}
+    const timer=setInterval(tick,50);tick()
+    return()=>clearInterval(timer)
+  },[phase,game])
+  useEffect(()=>{
+    if(!game?.champion)return
+    gameAudio.current=null;stopBgm()
+    let cancelled=false
+    setSpinning(true);setCeremony(false);setSaveError('')
+    const delay=new Promise(resolve=>setTimeout(resolve,2200))
+    const save=async()=>{
+      try{
+        const {data,error}=await supabase.rpc('cineclue_worldcup_save',{p_id:game.sessionId,p_genre:genre,p_period:period,p_candidates:game.original.map(m=>m.movie_id),p_ranks:game.ranks.map(m=>m.movie_id),p_matches:game.matches})
+        if(error)throw error
+        if(!cancelled)setAggregate(data)
+      }catch(e){if(!cancelled)setSaveError(e.message||'결과 저장 실패')}
+      finally{await delay;if(!cancelled&&!exiting.current){setCeremony(saveAttempt===0);setSpinning(false)}}
+    };save();return()=>{cancelled=true}
+  },[game,saveAttempt])
+  useEffect(()=>{
+    if(!game?.champion||spinning||(!aggregate&&!saveError))return
+    gameAudio.current='worldcupResult'
+    if(!inactive.current&&!exiting.current)playBgm(gameAudio.current,0.25)
+  },[game,spinning,aggregate,saveError])
+  function reset(){gameAudio.current='worldcupIntro';stopBgm();stopWorldcupSfx();playSound('click');if(!inactive.current&&!exiting.current)playBgm(gameAudio.current,0.25);phaseRef.current='waiting';pausedAt.current=null;run.current++;clearTimeout(transition.current);lock.current=true;busy.current=false;lastRound.current=null;deadline.current=0;setGame(null);setLoading(false);setError('');setPhase('waiting');setRemaining(5000);setAttempt(0);setAggregate(null);setSpinning(false);setCeremony(false);setSaveAttempt(0);setSaveError('');cache.current.clear()}
+  return <div className="cw-shop-frame"><main className={`cw-shell ${!game?(rankingOpen?'cw-result-shell cw-ranking-shell':'cw-selection-shell'):''} ${game?.champion?'cw-result-shell':''} ${game&&!game.champion?`cw-game-shell ${game.round===5?'cw-final-shell':''}`:''}`}><section className={`cw-stage ${!game&&rankingOpen?'cw-result-stage cw-ranking-stage':game && !game.champion ? 'cw-playing cw-state-'+phase.replace('-auto','-win') : game?.champion?`cw-result-stage ${(spinning||(!aggregate&&!saveError))?'cw-spinning-stage':''} ${ceremony?'cw-ceremony':''}`:''}`}>
+    {game?<>
+      {game.champion?<>
+        <a className="cw-back cw-close" href="/" onClick={exit} aria-label="닫기">×</a>
+        {(spinning||(!aggregate&&!saveError))?<div className="cw-spinner" role="status" aria-label="결과 집계 중"><div className="cw-spinner-wall">{Array.from({length:4},(_,row)=><div className="cw-spinner-lane" key={row} style={{"--lane":row}}>{game.original.filter((_,i)=>i%4===row).map(m=><img key={m.movie_id} src={posterUrl(m.poster_path)} alt=""/>)}</div>)}</div></div>:<>
+        <header className="cw-result-header"><h1 className="cw-brand">씨네월드컵</h1><p className="cw-topic">{summary}</p></header>
+        <div className="cw-results">{[[1,0,2],[3,4,5],[6,7,8,9]].map((row,i)=><div className={`cw-result-row ${i===0?'cw-podium':i===1?'cw-row-2':'cw-row-3'}`} key={i}>{row.map(n=>{const m=game.ranks[n];return m&&<article key={m.movie_id} className={`cw-rank cw-rank-${n+1}`} onAnimationEnd={e=>{if(n===0&&e.target===e.currentTarget&&e.animationName==='cw-champion-impact'&&!inactive.current&&!exiting.current)playSound('winnerReveal',0.65)}}><b>{n+1}위</b><div className="cw-result-poster"><img src={posterUrl(m.poster_path)} alt={m.title}/></div><small>{m.title}</small></article>})}</div>)}</div>
+        {saveError&&<><p className="cw-error">{saveError}</p><button className="cw-start" onClick={()=>setSaveAttempt(x=>x+1)}>저장 다시 시도</button></>}
+        {error&&<p className="cw-error">{error}</p>}
+        <div className="cw-result-actions"><button className="cw-start" disabled={loading||!aggregate} onClick={start}>다시 시작</button><button className="cw-start" disabled={loading} onClick={reset}>선택 화면</button></div></>}
+      </>:<>
+      <button type="button" className="cw-back cw-back-button" onClick={reset}>선택 화면으로</button>
+      <header className="cw-game-header"><small className="cw-brand">씨네월드컵</small><h1 className="cw-topic">{summary}</h1><p className="cw-match-number">{roundLabel} · {game.done+1}/{game.total}</p></header>
+      <div className={`cw-clock ${remaining<=2000?'cw-urgent':''}`}><strong>{Math.ceil(remaining/1000)}</strong><div className="cw-track"><div style={{width:`${remaining/50}%`}}/></div></div>
+      <div key={`${game.round}-${game.done}-${game.queue[0].movie_id}-${game.queue[1].movie_id}-${attempt}`} className={`cw-match cw-phase-${phase.replace('-auto','-win')}`}>
+        {phase==='round'&&<div className={`cw-round-card cw-round-color-${game.round}`} role="status"><h2>{roundLabel}</h2><p>{roundDescription}</p></div>}
+        {phase!=='waiting'&&phase!=='round'&&<><Poster movie={game.queue[0]} side="left" onImpact={()=>{if(!inactive.current&&!exiting.current)playSound('posterImpact',0.35)}} disabled={phase!=='play'} onClick={()=>finish(0)}/><span className="cw-vs">VS</span><Poster movie={game.queue[1]} side="right" onImpact={()=>{if(!inactive.current&&!exiting.current)playSound('posterImpact',0.35)}} disabled={phase!=='play'} onClick={()=>finish(1)}/></>}
+        {phase.endsWith('-auto')&&<strong className="cw-auto-label">자동 선택</strong>}
+        {phase==='timeout'&&<strong className="cw-timeout">TIME OVER</strong>}
+      </div>
+      {error&&<><p className="cw-error" role="alert">{error}</p><button className="cw-start" onClick={()=>setAttempt(a=>a+1)}>다시 시도</button></>}
+      </>}
+    </>:rankingOpen? <>
+      <div className="cw-ranking-toolbar"><button type="button" className="cw-back cw-back-button cw-ranking-back" onClick={()=>setRankingOpen(false)}>닫기</button><p className="cw-ranking-count">참여유저 : {ranking?.user_count??0}명</p></div><header className="cw-result-header"><h1 className="cw-brand">통합 랭킹 TOP 10</h1><p className="cw-topic">{rankingSummary}</p></header>
+      <div className="cw-results">{[[1,0,2],[3,4,5],[6,7,8,9]].map((row,i)=><div className={`cw-result-row ${i===0?'cw-podium':i===1?'cw-row-2':'cw-row-3'}`} key={i}>{row.map(n=>{const m=ranking?.movies?.[n];return m&&<article key={m.movie_id} className={`cw-rank cw-rank-${m.ranking}`}><b className="cw-ranking-line">{m.rank_label}</b><div className="cw-result-poster"><img src={posterUrl(m.poster_path)} alt={m.title}/></div><small>{m.title}</small></article>})}</div>)}</div>
+      
+    </>:<>
+      <a className="cw-selection-exit" href="/" onClick={exit} aria-label="월드컵 나가기">나가기</a>
+      <header className="cw-selection-header"><h1>씨네월드컵</h1><p className="cw-selection-summary">{summary}</p><p className="cw-selection-question">당신의 인생 영화는?</p></header>
+      <section aria-label="장르 선택"><h2>장르 선택</h2><div className="cw-grid cw-genre-grid">{GENRES.map(g=><button type="button" key={g.key} disabled={loading} aria-pressed={genre===g.key} onClick={()=>{playSound('click');if(genre!==g.key){setRanking(null);setGenre(g.key)}}}><strong>{g.label}</strong><small>{GENRE_DETAILS[g.key]}</small></button>)}</div></section>
+      <section aria-label="기간 선택"><h2>기간 선택</h2><div className="cw-grid cw-period-grid">{PERIODS.map(p=><button type="button" key={p.key} disabled={loading} aria-pressed={period===p.key} onClick={()=>{playSound('click');if(period!==p.key){setRanking(null);setPeriod(p.key)}}}>{p.label}</button>)}</div></section>
+      <div className="cw-selection-actions"><button className="cw-start cw-selection-start" disabled={loading} onClick={start}>{loading?'영화 준비 중…':'월드컵 시작'}</button><button className="cw-start cw-selection-start cw-ranking-button" disabled={loading||!rankingReady} onClick={()=>{if(rankingReady&&!loading)setRankingOpen(true)}}>통합 랭킹</button></div>{error&&<p className="cw-error" role="alert">{error}</p>}
+    </>}
+  </section></main></div>
+}

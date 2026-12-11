@@ -1913,7 +1913,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                                 whiteSpace: 'nowrap',
                                 fontSize: '0.75rem'
                               }}>장르</span>
-                              <span>{m.genre || '-'}</span>
+                              <span>{m.final_genre || '-'}</span>
                             </div>
 
 

@@ -1,7 +1,7 @@
 'use client'
 import { playSound } from '../library/audioManager'
 import SettingsMenu from './SettingsMenu'
-import { useRef, useState, useEffect } from 'react'
+import { useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { irisNavigate, irisReveal } from '../library/videoShopTransition'
 import ModeEffects from './ModeEffects'
@@ -52,7 +52,6 @@ export default function ModeScreen(props) {
   const router = useRouter()
   useEffect(() => { if (screen === 'grade') irisReveal() }, [screen])
   const startingRef = useRef(false)
-  const [modeColumns, setModeColumns] = useState(3)
   const menuButtonStyle = {
 
   position: 'relative',
@@ -173,7 +172,8 @@ const menuBadgeStyle = {
 
 }
 
-const attendanceDays = key => ['horror','hk','sf'].includes(key) ? 3 : ['action','romance','comedy'].includes(key) ? 10 : 0
+const worldcupLocked = !authUser || !trophyReady || !unlockedModes.includes('worldcup')
+const attendanceDays = key => ['horror','hk','sf'].includes(key) ? 3 : ['action','romance','comedy'].includes(key) ? 5 : 0
 const attendanceLocked = key => attendanceDays(key) > 0 && !unlockedModes.includes(key)
 async function handleModeStart(m) {
 
@@ -505,89 +505,34 @@ async function handleModeStart(m) {
   />
 
 </div>
-{/* 레이아웃 전환 스위치 */}
+{/* 독립 콘텐츠 진입점 */}
 <div style={{
-  display: 'flex',
-  justifyContent: 'space-between',
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   alignItems: 'center',
-  gap: 10,
+  gap: 8,
   position: 'relative',
   zIndex: 10,
   marginBottom: 6,
   flexShrink: 0
 }}>
-  <button type="button" aria-label="허리우드 비디오 입장" onClick={() => {
+  <button type="button" className="pressable" aria-label="허리우드 비디오 입장" onClick={() => {
     playSound('click')
     document.activeElement?.blur()
     if (onOpenVideoShop) onOpenVideoShop(); else irisNavigate(router, '/video-shop')
-  }} style={{flex: '1 1 0', minWidth: 0, padding: 0, border: 0, background: 'transparent', cursor: 'pointer', display: 'block'}}>
-    <img src="/video-shop/videoshop_banner.webp" alt="허리우드 비디오" style={{display: 'block', width: '100%', height: 'auto'}} />
+  }} style={{width: '100%', minWidth: 0, aspectRatio: '3.7 / 1', padding: 0, border: 0, background: 'transparent', cursor: 'pointer', display: 'block'}}>
+    <img src="/video-shop/videoshop_banner.webp" alt="허리우드 비디오" style={{display: 'block', width: '100%', height: '100%', objectFit: 'contain'}} />
   </button>
-  <button
-    aria-label={modeColumns === 3 ? '1열로 변경' : '3열로 변경'}
-    onClick={() => {
-      playSound('click')
-      setModeColumns(v => v === 3 ? 1 : 3)
-    }}
-    style={{
-      position: 'relative',
-      width: 72,
-      flexShrink: 0,
-      height: 34,
-      boxSizing: 'border-box',
-      borderRadius: 999,
-      border: '1px solid #89909A',
-
-      background: '#22262C',
-
-      boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.3)',
-      padding: 0,
-      cursor: 'pointer',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-around'
-    }}
-  >
-    {/* 슬라이딩 버튼 */}
-    <span style={{
-      position: 'absolute',
-      left: modeColumns === 3 ? 2 : 36,
-      top: 2,
-      width: 32,
-      height: 28,
-      borderRadius: 999,
-      background: 'linear-gradient(180deg, #FFFFFF, #F0EDF5)',
-
-      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-      transition: 'left 0.18s ease'
-    }} />
-
-    {/* 그리드 아이콘 */}
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 16 16"
-      fill={modeColumns === 1 ? '#374151' : '#513f57'}
-      style={{ zIndex: 1 }}
-    >
-      <rect x="1" y="1" width="6" height="6" rx="1" />
-      <rect x="9" y="1" width="6" height="6" rx="1" />
-      <rect x="1" y="9" width="6" height="6" rx="1" />
-      <rect x="9" y="9" width="6" height="6" rx="1" />
-    </svg>
-
-    {/* 1열 아이콘 */}
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 16 16"
-      fill={modeColumns === 1 ? '#25282D' : '#9298A0'}
-      style={{ zIndex: 1 }}
-    >
-      <rect x="1" y="2" width="14" height="2.5" rx="1" />
-      <rect x="1" y="7" width="14" height="2.5" rx="1" />
-      <rect x="1" y="12" width="14" height="2.5" rx="1" />
-    </svg>
+  <button type="button" className="pressable" aria-label={worldcupLocked ? '씨네월드컵 잠김' : '씨네월드컵 입장'} onClick={() => {
+    playSound('click')
+    if (!authUser) { showAppToast('로그인 후 이용 가능합니다'); return }
+    if (!trophyReady) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다. 다시 시도해 주세요.'); return }
+    if (worldcupLocked) { showAppToast('영화 포스터 50장을 수집하면 씨네월드컵이 열립니다.'); return }
+    document.activeElement?.blur()
+    irisNavigate(router, '/cine-worldcup')
+  }} style={{width: '100%', minWidth: 0, aspectRatio: '3.7 / 1', padding: 0, border: 0, background: 'transparent', cursor: 'pointer', display: 'block', position: 'relative'}}>
+    <img src="/cine-worldcup/cineworldcup_banner.webp" alt="씨네월드컵" style={{display: 'block', width: '100%', height: '100%', objectFit: 'contain', filter: worldcupLocked ? 'grayscale(1) brightness(.38)' : 'none'}} />
+    {worldcupLocked && <span aria-hidden="true" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,pointerEvents:'none'}}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" style={{opacity:0.6,filter:'drop-shadow(0 1px 2px #000)'}}><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span>}
   </button>
 </div>
           {/* 게임모드 스크롤 영역 */}
@@ -605,7 +550,7 @@ async function handleModeStart(m) {
 
             <div style={{
               display: 'grid',
-              gridTemplateColumns: `repeat(${modeColumns}, minmax(0, 1fr))`,
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
 
               gap: 10
             }}>
@@ -669,18 +614,18 @@ async function handleModeStart(m) {
                   {!locked && stats?.playedMovies > 0 && (
                       <div style={{
                         position: 'absolute',
-                        top: modeColumns === 3 ? 3 : 14,
-                        right: modeColumns === 3 ? 3 : 14,
+                        top: 3,
+                        right: 3,
                         zIndex: 1,
                         display: 'flex',
                         alignItems: 'center',
-                        gap: modeColumns === 3 ? 3 : 6,
-                        padding: modeColumns === 3 ? '2px 5px' : '4px 9px',
+                        gap: 3,
+                        padding: '2px 5px',
                         borderRadius: 999,
                         background: 'rgba(0,0,0,0.75)',
                         border: '1px solid rgba(255,255,255,0.18)',
                         boxShadow: '0 2px 4px rgba(0,0,0,0.3)',
-                        fontSize: modeColumns === 3 ? 8 : 14,
+                        fontSize: 8,
                         fontWeight: 700,
                         lineHeight: 1.2,
                         whiteSpace: 'nowrap',
@@ -696,7 +641,7 @@ async function handleModeStart(m) {
 
                             width: 1,
 
-                            height: modeColumns === 3 ? 7 : 12,
+                            height: 7,
 
                             background: 'rgba(255,255,255,0.35)'
 

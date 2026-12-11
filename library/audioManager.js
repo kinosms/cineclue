@@ -12,6 +12,12 @@ const SOUND_MAP = {
   flip: '/flip.mp3',
   bgm: '/intro.mp3',
   mainBgm: '/mainbgm.mp3',
+  worldcupIntro: '/cine-worldcup/worldcup_intro.mp3',
+  roundStart: '/cine-worldcup/round_start.mp3',
+  winnerReveal: '/cine-worldcup/winner_reveal.mp3',
+  worldcupBgm: '/cine-worldcup/worldcup_bgm.mp3',
+  worldcupResult: '/cine-worldcup/worldcup_result.mp3',
+  posterImpact: '/cine-worldcup/poster_impact.mp3',
   videoShopBgm: '/video-shop/bgm.mp3',
   resultBgm: '/resultbgm.mp3',
   arrange: '/cardarrange.mp3',
@@ -63,8 +69,10 @@ function load(name) {
   }
   return buffers.get(name)
 }
-export function getIntroAudioTasks() { return Object.keys(SOUND_MAP).filter(n => n !== 'bgm' && n !== 'videoShopBgm').map(n => () => load(n)) }
-export function preloadSounds() { Object.keys(SOUND_MAP).filter(n => n !== 'videoShopBgm').forEach(n => load(n).catch(() => {})) }
+const WORLDCUP_AUDIO = ['worldcupIntro', 'worldcupBgm', 'worldcupResult', 'posterImpact', 'roundStart', 'winnerReveal']
+export function preloadWorldcupAudio() { return Promise.allSettled(WORLDCUP_AUDIO.map(load)) }
+export function getIntroAudioTasks() { return Object.keys(SOUND_MAP).filter(n => n !== 'bgm' && n !== 'videoShopBgm' && !WORLDCUP_AUDIO.includes(n)).map(n => () => load(n)) }
+export function preloadSounds() { Object.keys(SOUND_MAP).filter(n => n !== 'videoShopBgm' && !WORLDCUP_AUDIO.includes(n)).forEach(n => load(n).catch(() => {})) }
 function unlock() { const c = context(); if (c && c.state !== 'running') c.resume().catch(() => {}); return c }
 function stopNode(node) { if (!node) return; try { node.stop() } catch {} }
 function volume(v) { return Math.max(0, Math.min(1, Number(v) || 0)) }
