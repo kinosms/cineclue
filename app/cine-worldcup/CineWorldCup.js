@@ -81,14 +81,15 @@ function WorldCupGame(){
   const gameAudio=useRef(null)
   const stopWorldcupSfx=()=>['posterImpact','roundStart','winnerReveal'].forEach(stopSound)
   const phaseRef=useRef('waiting')
-  function exit(e){
+  function exit(e, destination = '/'){
     e.preventDefault()
     if(exiting.current)return
+    e.currentTarget.closest('.cw-stage')?.setAttribute('inert','')
     exiting.current=true;gameAudio.current=null;stopBgm();stopWorldcupSfx();run.current++;lock.current=true;clearTimeout(transition.current)
     playSound('click')
     try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}
     document.activeElement?.blur()
-    irisNavigate(router,'/')
+    irisNavigate(router,destination)
   }
   useEffect(()=>{
     irisReveal();stopBgm();gameAudio.current='worldcupIntro';preloadWorldcupAudio()
@@ -260,6 +261,7 @@ function WorldCupGame(){
       <div className="cw-results">{[[1,0,2],[3,4,5],[6,7,8,9]].map((row,i)=><div className={`cw-result-row ${i===0?'cw-podium':i===1?'cw-row-2':'cw-row-3'}`} key={i}>{row.map(n=>{const m=ranking?.movies?.[n];return m&&<article key={m.movie_id} className={`cw-rank cw-rank-${m.ranking}`}><b className="cw-ranking-line">{m.rank_label}</b><div className="cw-result-poster"><img src={posterUrl(m.poster_path)} alt={m.title}/></div><small>{m.title}</small></article>})}</div>)}</div>
       
     </>:<>
+      {Capacitor.getPlatform()!=='ios'&&<button type="button" className="cw-selection-exit cw-selection-shop" disabled={loading} onClick={e=>{if(!busy.current)exit(e,'/video-shop')}}>허리우드 비디오</button>}
       <a className="cw-selection-exit" href="/" onClick={exit} aria-label="월드컵 나가기">나가기</a>
       <header className="cw-selection-header"><h1>씨네월드컵</h1><p className="cw-selection-summary">{summary}</p><p className="cw-selection-question">당신의 인생 영화는?</p></header>
       <section aria-label="장르 선택"><h2>장르 선택</h2><div className="cw-grid cw-genre-grid">{GENRES.map(g=><button type="button" key={g.key} disabled={loading} aria-pressed={genre===g.key} onClick={()=>{playSound('click');if(genre!==g.key){setRanking(null);setGenre(g.key)}}}><strong>{g.label}</strong><small>{GENRE_DETAILS[g.key]}</small></button>)}</div></section>

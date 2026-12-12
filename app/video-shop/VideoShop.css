@@ -484,3 +484,11 @@
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
 }
+/* Wall-mounted LED display; stage-relative placement. */
+.vs-display { position:absolute; left:10.7%; top:15%; width:62.5%; aspect-ratio:394/124; z-index:4; pointer-events:none; }
+.vs-display > img { position:absolute; inset:0; width:100%; height:100%; }
+.vs-display > canvas { position:absolute; left:2.665%; top:9.68%; width:94.67%; height:80.645%; }
+
+button.vs-display { pointer-events:auto; cursor:pointer; padding:0; border:0; background:transparent; appearance:none; box-shadow:none; -webkit-tap-highlight-color:transparent; }
+button.vs-display:disabled { pointer-events:none; opacity:1; }
+button.vs-display:focus-visible { outline:2px solid #fff; }

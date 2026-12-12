@@ -359,7 +359,29 @@
 }
 
 /* Shared shop framing: same aspect ratio as Hollywood Video. */
-.cw-shop-frame {width:100%;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#000;box-sizing:border-box;}
+.cw-shop-frame {
+
+    position: fixed;
+
+    inset: 0;
+
+    width: 100%;
+
+    min-width: 0;
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    background: #000;
+
+    box-sizing: border-box;
+
+    overflow: hidden;
+
+}
 .cw-shop-frame > .cw-shell {width:min(100%,480px,63.5dvh);max-width:480px;aspect-ratio:.635;height:auto;min-height:0;flex:none;position:relative;container-type:inline-size;padding:0;overflow:hidden;align-items:stretch;}
 .cw-shop-frame .cw-stage {width:100%;max-width:none;min-height:0;box-sizing:border-box;padding:4cqw;}
 .cw-shop-frame .cw-selection-shell .cw-stage {height:100%;padding:14cqw 4cqw 4cqw;gap:3cqw;overflow-y:auto;}
@@ -521,3 +543,8 @@
     line-height: 1;
     text-align: center;
 }
+/* Hollywood Video shortcut — selection screen only. */
+.cw-selection-shell .cw-selection-shop {left:0;right:auto;font-family:inherit;cursor:pointer;white-space:nowrap;}
+.cw-shop-frame .cw-selection-shell .cw-selection-shop {left:4cqw;right:auto;}
+.cw-selection-shop:disabled {opacity:.5;cursor:default;}
+.cw-stage[inert] {pointer-events:none;}
