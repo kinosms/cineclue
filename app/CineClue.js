@@ -26,6 +26,8 @@ import TrophyScreen from '../components/TrophyScreen'
 import MovieFlipCard from '../components/MovieFlipCard'
 import ProfileModal from '../components/ProfileModal'
 import { Capacitor } from '@capacitor/core'
+import { webAdsEnabled, requestWebReward, initWebAds } from '../library/webAdManager'
+import { recordCompletedRound, requestReviewIfEligible } from '../library/reviewManager'
 import ReviveOverlay from '../components/ReviveOverlay'
 import {
   playSound,
@@ -1548,6 +1550,17 @@ function restoreAppSnapshot(options = {}) {
   const ERA_MODES = MODES.filter(m => m.type === 'era')
   const THEME_MODES = MODES.filter(m => m.type === 'theme')
   const [screen, setScreen] = useState('intro')
+  const reviewRoundCounted = useRef(false)
+  const reviewHomePending = useRef(false)
+  useEffect(() => {
+    if (screen !== 'grade' || !reviewHomePending.current || networkBlocked || showSettings || settingsPage) return
+    const timer = setTimeout(() => {
+      if (document.hidden) return
+      reviewHomePending.current = false
+      void requestReviewIfEligible()
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [screen, networkBlocked, showSettings, settingsPage])
   const [launchPlatform, setLaunchPlatform] = useState(null)
   useEffect(() => {
     const platform = getMobileWebPlatform()
@@ -3960,8 +3973,8 @@ useEffect(() => {
 
     try {
 
-      // 앱에서만 보상형 광고 재생
-      if (isNativeApp()) {
+      // OFF 상태에서는 기존 웹 무료 부활 유지
+      if (Capacitor.isNativePlatform() || webAdsEnabled) {
         const success = await showRewardedLifeAd()
 
         if (!success) return
@@ -4089,7 +4102,43 @@ useEffect(() => {
     setSelGrade(id)
   }
 
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) {
+      initWebAds(bgmOn || sfxOn)
+    }
+  }, [bgmOn, sfxOn])
+
+  async function showWebReward(name, setPreparing, rewardText) {
+    if (!webAdsEnabled) {
+      showAppToast('웹 이용은 준비 중입니다')
+      return false
+    }
+    if (isAdShowingRef.current) return false
+    isAdShowingRef.current = true
+    setPreparing(true)
+    let paused = false
+    try {
+      const result = await requestWebReward(name, rewardText, () => {
+        setPreparing(false)
+        paused = true
+        stopBgm()
+      })
+      if (result === 'unavailable') showAppToast('광고를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      return result === 'rewarded'
+    } catch (error) {
+      console.error('[Web Ads]', error)
+      showAppToast('광고를 불러오지 못했습니다')
+      return false
+    } finally {
+      setPreparing(false)
+      isAdShowingRef.current = false
+      if (paused) resumeBgmByScreen()
+    }
+  }
+
   async function showRewardedAd() {
+    if (!Capacitor.isNativePlatform()) return showWebReward('reveal-answers', setIsPreparingAd, '정답 공개 및 포스터 획득')
+    if (isAdShowingRef.current) return false
     isAdShowingRef.current = true
     stopBgm()
     setIsPreparingAd(true)
@@ -4160,6 +4209,8 @@ useEffect(() => {
 
   
 async function showRewardedLifeAd() {
+  if (!Capacitor.isNativePlatform()) return showWebReward('revive-character', setIsPreparingLifeAd, '캐릭터 부활 및 생명 10개')
+  if (isAdShowingRef.current) return false
   isAdShowingRef.current = true
   stopBgm()
   setIsPreparingLifeAd(true)
@@ -4226,10 +4277,6 @@ async function handleShowAnswers() {
   const hiddenMovies = results.filter(r => r.correct !== true && r.id != null && !showAnswers.includes(r.id))
   if (!hiddenMovies.length || isAdShowingRef.current) return
   try {
-    if (!Capacitor.isNativePlatform()) {
-      showAppToast('웹 이용은 준비 중입니다')
-      return
-    }
     const success = await showRewardedAd()
     if (!success) return
     setShowAnswers(prev => [...new Set([...prev, ...hiddenMovies.map(r => r.id)])])
@@ -4939,6 +4986,7 @@ const goNextCastingQuiz = () => {
       return
     }
 
+      reviewRoundCounted.current = false
       setPool(updated)
       setQuestionReady(true)
       setQi(0)
@@ -5644,6 +5692,11 @@ useEffect(() => {
           await saveCharacterLivesToDb(nextLivesForDb)
         }
       }
+      if (!reviewRoundCounted.current && pool.length === 5 && currentRound.length === 5) {
+        reviewRoundCounted.current = true
+        recordCompletedRound()
+        reviewHomePending.current = true
+      }
       setScreen('result')
       return
     }
@@ -6109,7 +6162,7 @@ useEffect(() => {
         show={deathMessage && (screen === 'quiz' || screen === 'grade')}
         selChar={selChar}
         CharAvatar={CharAvatar}
-        isNativeApp={isNativeApp()}
+        isNativeApp={isNativeApp() || webAdsEnabled}
         isReviving={isReviving}
         isRevived={isRevived}
         onRevive={handleRevive}

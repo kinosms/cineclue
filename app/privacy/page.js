@@ -9,7 +9,7 @@ export default function PrivacyPage() {
         <header style={{ marginTop: 48, marginBottom: 24 }}>
           <div style={{ color: '#a1a1aa', fontSize: 11, letterSpacing: '4px', marginBottom: 12 }}>PRIVACY POLICY</div>
           <h1 style={{ fontSize: 30, lineHeight: 1.35, margin: '0 0 12px', letterSpacing: '-1px' }}>개인정보처리방침</h1>
-          <p style={{ color: '#a1a1aa', fontSize: 13, margin: 0 }}>최종 수정일: 2026-12-06</p>
+          <p style={{ color: '#a1a1aa', fontSize: 13, margin: 0 }}>최종 수정일: 2026-12-12</p>
         </header>
         <section style={{ color: "#a1a1aa", marginBottom: 28 }}>
         <p style={{ margin: "8px 0" }}>
@@ -45,10 +45,11 @@ export default function PrivacyPage() {
         <section style={sectionStyle}>
           <h2 style={headingStyle}>3. 광고 서비스</h2>
         <p style={{ margin: "8px 0" }}>
-          본 서비스는 Google AdMob을 이용하여 정답 확인 및 캐릭터 부활을 위한 선택적 보상형 광고를 제공합니다. 광고를 시청하지 않아도 게임을 이용하거나 새 게임을 시작할 수 있습니다.
-          Google은 광고 제공 과정에서 기기 정보, IP 주소, 광고 식별자 및 광고 이용 정보 등을 수집할 수
+          본 서비스는 모바일 앱에서 Google AdMob을 이용하여 정답 확인 및 캐릭터 부활을 위한 선택적 보상형 광고를 제공합니다. 웹에서는 Google AdSense 및 H5 Games Ads를 이용할 수 있으며, 보상형 광고는 광고 서비스 승인 및 활성화 이후 제공됩니다. 광고를 시청하지 않아도 게임을 이용하거나 새 게임을 시작할 수 있습니다.
+          Google은 광고 제공 과정에서 기기 정보, IP 주소, 광고 식별자, 쿠키 및 광고 이용 정보 등을 수집할 수
           있습니다.
         </p>
+        <p style={{ margin: "8px 0" }}>Google의 광고 관련 데이터 처리에 관한 자세한 내용은 <a href="https://policies.google.com/technologies/partner-sites?hl=ko" style={{ color: "#facc15" }}>Google 개인정보 처리 안내</a>에서 확인할 수 있습니다.</p>
 
         </section>
         <section style={sectionStyle}>
@@ -68,7 +69,8 @@ export default function PrivacyPage() {
         <section style={sectionStyle}>
           <h2 style={headingStyle}>6. 외부 서비스 및 개인정보 처리</h2>
         <ul style={{ paddingLeft: 22, margin: "10px 0 0", listStyleType: "disc" }}>
-          <li>Google AdMob: 광고 제공 및 측정</li>
+          <li>Google AdMob: 모바일 앱 광고 제공 및 측정</li>
+          <li>Google AdSense 및 H5 Games Ads: 웹 광고 제공 및 측정(보상형 광고는 활성화 이후)</li>
           <li>Supabase: 익명 인증 및 데이터 저장</li>
           <li>TMDB: 영화 정보 및 이미지 제공</li>
           <li>Vercel: 웹 서비스 호스팅</li>

@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { App } from '@capacitor/app'
-import { isAndroidApp } from '../utils/platform'
 import {
   playSound,
   playBgm,
@@ -718,10 +717,6 @@ export default function CharacterScreen(props) {
                       e.stopPropagation()
                       if (u.isDead) {
                         if (!authUser) return
-                        if (!isAndroidApp) {
-                          showAppToast('웹 이용은 준비 중입니다')
-                          return
-                        }
                         const success = await showRewardedLifeAd()
                       
                         if (!success) return

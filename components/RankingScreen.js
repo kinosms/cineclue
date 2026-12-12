@@ -167,7 +167,7 @@ const confettiTimer = setTimeout(() => {
       background: colors[i % colors.length],
       borderRadius: i % 3 === 0 ? '50%' : '1px',
       pointerEvents: 'none',
-      zIndex: '50'
+      zIndex: '200'
     })
 
     mine.appendChild(particle)

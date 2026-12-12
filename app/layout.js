@@ -1,5 +1,4 @@
 import './globals.css'
-import Script from 'next/script'
 import NativePlatform from '../components/NativePlatform'
 
 
@@ -70,8 +69,7 @@ export default function RootLayout({ children }) {
       <body>
 
       
-        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9833499589161859"
-          crossorigin="anonymous"></script>
+        {/* H5 SDK is loaded by webAdManager on web only. */}
         <div className="app-wrap">
           <div className="app-inner">
             {children}

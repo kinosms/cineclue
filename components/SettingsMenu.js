@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
+import { isReviewPlatform, openStoreReview } from '../library/reviewManager'
 import {
   playSound,
   playBgm,
@@ -519,13 +520,6 @@ export default function SettingsMenu(props) {
                         key={item.label}
                         style={{ display: 'contents' }}
                       >
-                        {index === 3 && (
-                          <div style={{
-                            gridColumn: '1 / -1',
-                            borderTop: '1px solid #d9c7a4',
-                            margin: '12px 0'
-                          }} />
-                        )}
 
                         <button
                           role="switch"
@@ -592,6 +586,23 @@ export default function SettingsMenu(props) {
                     포스터 공유를 OFF로 설정해도
                     랭킹에는 개수가 표시됩니다.
                   </p>
+                  {window.Capacitor?.isNativePlatform?.() && (
+
+                    <div style={{
+
+                      borderTop: '1px solid #d9c7a4',
+
+                      margin: '12px 0'
+
+                    }} />
+
+                  )}
+                  {isReviewPlatform() && (
+                    <button onClick={() => { playSound('click'); void openStoreReview() }} style={{width:'100%',padding:12,marginTop:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700,cursor:'pointer'}}>
+                      ★ 씨네클루 평가하기 ↗
+                    </button>
+                  )}
+
                   {resetRecords && <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
                     <div style={{fontSize:'1rem',fontWeight:800,color:'#33271b',marginBottom:12}}>계정 삭제 및 초기화</div>
                     <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>수집한 포스터, 점수, 트로피, 닉네임, 생명 등 모든 게임 기록과 계정 정보가 삭제됩니다.</p>
