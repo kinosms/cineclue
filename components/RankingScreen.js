@@ -94,7 +94,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
     const startScroll = Math.max(0, destination + distance)
     list.scrollTop = startScroll
     const actualStart = list.scrollTop
-    mine.style.zIndex = '5'
+    mine.style.zIndex = '150'
     const rankLabel = mine.querySelector('[data-rank-label]')
     if (rankLabel) rankLabel.textContent = firstEntry ? 'NEW' : `${from}위`
     const badge = document.createElement('span')
@@ -104,7 +104,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
       Object.assign(badge.style, {
         position: 'absolute',
         right: '8px',
-        top: '-10px',
+         top: '-10px',
         background: 'linear-gradient(135deg, #00C853, #008F45)',
         color: '#FFFFFF',
         border: '1px solid #69F0AE',
@@ -288,7 +288,7 @@ const tick = now => {
     animations.forEach(a => a.cancel())
 
     // 배지와 폭죽 효과가 끝날 때까지 최상단 유지
-    mine.style.zIndex = '5'
+    mine.style.zIndex = '150'
   }
 }
 
