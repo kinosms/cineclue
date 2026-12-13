@@ -50,7 +50,7 @@ export default function Collection(props) {
     if (!movie) return
     const request = ++cardRequestRef.current
     setWatchProviders([])
-    setMovieCard(movie)
+    setMovieCard({ ...movie, cardPreviewSize: collectionLayout === 'stack' ? 'w342' : 'w185' })
     setMovieCardFlipped(false)
     setShowMovieCard(true)
     const providers = await fetchWatchProviders(movie.tmdb_id || movie.tmdbId, movie.tmdb_media_type || movie.media_type || 'movie')

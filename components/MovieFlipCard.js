@@ -10,6 +10,11 @@ import {
 import { useState } from 'react'
 
 export default function MovieFlipCard(props) {
+  if (!props.showMovieCard || !props.movieCard) return null
+  return <MovieFlipCardContent key={props.movieCard.poster_path || props.movieCard.id || props.movieCard.title} {...props} />
+}
+
+function MovieFlipCardContent(props) {
 
   const {
     movieCard,
@@ -23,6 +28,12 @@ export default function MovieFlipCard(props) {
 
   const [activeProviderId, setActiveProviderId] = useState(null)
   const [posterRatio, setPosterRatio] = useState(2 / 3)
+  const [sharpReady, setSharpReady] = useState(false)
+  const posterPath = movieCard?.poster_path
+  const sharpSrc = posterPath ? `https://image.tmdb.org/t/p/w500${posterPath}` : '/no_poster.webp'
+  const previewSize = movieCard?.cardPreviewSize
+  const previewSrc = posterPath && ['w185', 'w342'].includes(previewSize)
+    ? `https://image.tmdb.org/t/p/${previewSize}${posterPath}` : null
   const visibleProviders = watchProviders?.slice(0, 3) || []
 
   const providerWidth =
@@ -97,44 +108,37 @@ export default function MovieFlipCard(props) {
               boxShadow: '0 25px 60px rgba(0,0,0,0.45)'
             }}>
 
-              {/* 포스터 */}
-
+              {/* Keep the already displayed poster underneath until w500 is decoded. */}
+              {previewSrc && (
+                <img
+                  src={previewSrc}
+                  alt=""
+                  onLoad={e => {
+                    const { naturalWidth, naturalHeight } = e.currentTarget
+                    if (!sharpReady && naturalWidth && naturalHeight) setPosterRatio(naturalWidth / naturalHeight)
+                  }}
+                  onError={e => { e.currentTarget.style.visibility = 'hidden' }}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
+                />
+              )}
               <img
-
-                src={
-
-                  movieCard.poster_path
-
-                    ? `https://image.tmdb.org/t/p/w500${movieCard.poster_path}`
-
-                    : '/no_poster.webp'
-
-                }
-
+                src={sharpSrc}
                 alt="poster"
-
-                onLoad={(e) => {
-
-                  const { naturalWidth, naturalHeight } = e.currentTarget
-
-                  if (naturalWidth && naturalHeight) {
-
-                    setPosterRatio(naturalWidth / naturalHeight)
-
+                onLoad={async e => {
+                  const img = e.currentTarget
+                  try { await img.decode() } catch { if (!img.naturalWidth) return }
+                  if (!img.isConnected) return
+                  if (img.naturalWidth && img.naturalHeight) {
+                    setPosterRatio(img.naturalWidth / img.naturalHeight)
+                    setSharpReady(true)
                   }
-
                 }}
-
                 style={{
-
-                  width: '100%',
-
-                  height: '100%',
-
-                  objectFit: 'contain'
-
+                  position: 'absolute', inset: 0,
+                  width: '100%', height: '100%', objectFit: 'contain',
+                  opacity: !previewSrc || sharpReady ? 1 : 0,
+                  transition: previewSrc ? 'opacity 120ms ease-out' : undefined
                 }}
-
               />
             </div>
 

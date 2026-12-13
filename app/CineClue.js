@@ -1163,6 +1163,8 @@ async function completeAccountMerge(user) {
 
       setSh(1)
 
+      answerDifficultyRequestRef.current = null
+
       setAnswerDifficulty(null)
 
       setAnswered(false)
@@ -1356,6 +1358,8 @@ async function completeAccountMerge(user) {
 
       setSh(1)
 
+      answerDifficultyRequestRef.current = null
+
       setAnswerDifficulty(null)
 
       setAnswered(false)
@@ -1505,6 +1509,7 @@ function restoreAppSnapshot(options = {}) {
     setQi(s.qi ?? 0)
     setSh(s.sh ?? 1)
     setScore(s.score ?? 0)
+    answerDifficultyRequestRef.current = null
     setAnswerDifficulty(null)
     setAnswered(s.answered ?? false)
     setFb(s.fb ?? '')
@@ -1812,6 +1817,7 @@ function restoreAppSnapshot(options = {}) {
   const [score, setScore] = useState(0)
   const [answered, setAnswered] = useState(false)
   const [answerDifficulty, setAnswerDifficulty] = useState(null)
+  const answerDifficultyRequestRef = useRef(null)
   const [fb, setFb] = useState('')
   const [fbt, setFbt] = useState('')
   const [input, setInput] = useState('')
@@ -3542,6 +3548,7 @@ useEffect(() => {
             setPool([])
             setQi(0)
             setSh(1)
+            answerDifficultyRequestRef.current = null
             setAnswerDifficulty(null)
             setAnswered(false)
             setFb('')
@@ -4091,6 +4098,7 @@ useEffect(() => {
       setResults([])
       setQi(0)
       setSh(1)
+      answerDifficultyRequestRef.current = null
       setAnswerDifficulty(null)
       setAnswered(false)
       setInput('')
@@ -4839,6 +4847,7 @@ const goNextCastingQuiz = () => {
     setSh(1)
     setFb('')
     setFbt('')
+    answerDifficultyRequestRef.current = null
     setAnswerDifficulty(null)
     setAnswered(false)
     setInput('')
@@ -5021,6 +5030,7 @@ const goNextCastingQuiz = () => {
       setSh(1)
       setResults([])
       setShowAnswers([])
+      answerDifficultyRequestRef.current = null
       setAnswerDifficulty(null)
       setAnswered(false)
       setFb('')
@@ -5262,7 +5272,9 @@ const goNextCastingQuiz = () => {
 
 
 
-        const difficulty = await savePlayLog({
+        const difficultyRequest = {}
+        answerDifficultyRequestRef.current = difficultyRequest
+        const difficultyTask = savePlayLog({
           supabase,
           userId: String(currentUser.userId),
           charId: selChar,
@@ -5300,7 +5312,14 @@ const goNextCastingQuiz = () => {
           youtubeKey: m.youtubeKey || null
         }])
 
-        setAnswerDifficulty(difficulty ? { ...difficulty, movieId: m.id, qi } : null)
+        // The write is already queued; do not block the answer screen on its response.
+        setAnswerDifficulty(null)
+        void difficultyTask.then(difficulty => {
+          if (answerDifficultyRequestRef.current !== difficultyRequest) return
+          setAnswerDifficulty(difficulty ? { ...difficulty, movieId: m.id, qi } : null)
+        }).catch(error => {
+          console.error('correct answer save failed', error)
+        })
         setFbt('ok')
         setAnswered(true)
 
@@ -5753,6 +5772,7 @@ useEffect(() => {
     }
     setQi(nqi)
     setSh(1)
+    answerDifficultyRequestRef.current = null
     setAnswerDifficulty(null)
     setAnswered(false)
     setFb('')

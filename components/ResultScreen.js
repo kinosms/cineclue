@@ -343,6 +343,21 @@ queueFrame(countUp)
 }, [results, skipResultAnimation, revealStarted])
   
 
+  // Warm only revealed posters, without delaying the result animation or taps.
+  const cardPreloadKey = [...new Set(results.slice(0, 5)
+    .filter(r => (r.correct === true || showAnswers.includes(r.id)) && r.poster_path)
+    .map(r => r.poster_path))].join('|')
+  useEffect(() => {
+    if ((!revealStarted && !skipResultAnimation) || !cardPreloadKey) return
+    const images = cardPreloadKey.split('|').map(path => {
+      const img = new Image()
+      img.fetchPriority = 'low'
+      img.src = `https://image.tmdb.org/t/p/w500${path}`
+      return img
+    })
+    return () => { images.length = 0 }
+  }, [cardPreloadKey, revealStarted, skipResultAnimation])
+
   const safeUsers = Array.isArray(users) ? users : []
   const user = currentUser
   const baseScore = user?.score ?? 0
@@ -690,7 +705,7 @@ const sortedRanking = [...patchedRanking].sort(
                         playSound('click')
 
                         setWatchProviders(r.roundWatchProviders || [])
-                        setMovieCard(r)
+                        setMovieCard({ ...r, cardPreviewSize: 'w185' })
                         setMovieCardFlipped(false)
                         setShowMovieCard(true)
                       }}
