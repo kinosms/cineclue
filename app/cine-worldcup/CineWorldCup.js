@@ -127,7 +127,9 @@ function WorldCupGame(){
   const [phase,setPhase]=useState('waiting'), [remaining,setRemaining]=useState(5000), [attempt,setAttempt]=useState(0)
   const [aggregate,setAggregate]=useState(null), [spinning,setSpinning]=useState(false), [saveAttempt,setSaveAttempt]=useState(0), [saveError,setSaveError]=useState('')
   const [ceremony,setCeremony]=useState(false)
+  const [posterRatio,setPosterRatio]=useState(2/3)
   const [ranking,setRanking]=useState(null), [rankingOpen,setRankingOpen]=useState(false)
+  const [rankingLoading,setRankingLoading]=useState(false)
   const rankingReady=ranking?.genre===genre&&ranking?.period===period&&ranking.movies?.length>0
   useEffect(()=>{
     if(game)return
@@ -151,6 +153,19 @@ function WorldCupGame(){
   const summary=`나만의 ${period==='all'?'역대':PERIODS.find(p=>p.key===period).label}${genre==='all'?'':' '+GENRES.find(g=>g.key===genre).label} 영화 베스트`
   useEffect(()=>()=>{run.current++;clearTimeout(transition.current)},[])
   const rankingSummary=summary.replace(/^나만의 /,'')
+  async function openRanking(){
+    if(busy.current||exiting.current||!rankingReady)return
+    busy.current=true;setRankingLoading(true);setError('')
+    const token=++run.current
+    try{
+      await Promise.all(ranking.movies.slice(0,10).map(m=>preload(m,cache.current)))
+      if(token===run.current&&!exiting.current)setRankingOpen(true)
+    }catch(e){
+      if(token===run.current&&!exiting.current)setError('랭킹 포스터를 불러오지 못했습니다. 다시 시도해 주세요.')
+    }finally{
+      if(token===run.current&&!exiting.current){busy.current=false;setRankingLoading(false)}
+    }
+  }
   async function start(){
     if(busy.current)return
     playSound('click')
@@ -182,8 +197,10 @@ function WorldCupGame(){
     if(announce&&!inactive.current&&!exiting.current)playSound('roundStart',0.5)
     const token=run.current
     const announcement=announce?new Promise(resolve=>{reveal=setTimeout(resolve,1700)}):Promise.resolve()
-    Promise.all([announcement,...game.queue.slice(0,2).map(m=>preload(m,cache.current))]).then(()=>{
+    Promise.all([announcement,...game.queue.slice(0,2).map(m=>preload(m,cache.current))]).then(([,left,right])=>{
       if(cancelled||token!==run.current||exiting.current)return
+      // Equal widths: crop vertically to the shorter width-scaled poster.
+      setPosterRatio(Math.max(2/3,left.naturalWidth/left.naturalHeight,right.naturalWidth/right.naturalHeight))
       lastRound.current=roundKey;setPhase('intro')
       intro=setTimeout(()=>{if(cancelled||token!==run.current||exiting.current)return;deadline.current=performance.now()+5000;pausedAt.current=inactive.current?performance.now():null;phaseRef.current='play';lock.current=false;setPhase('play')},1100)
       game.queue.slice(2,8).forEach(m=>preload(m,cache.current).catch(()=>{}))
@@ -251,7 +268,7 @@ function WorldCupGame(){
       <button type="button" className="cw-back cw-back-button" onClick={reset}>선택 화면으로</button>
       <header className="cw-game-header"><small className="cw-brand">씨네월드컵</small><h1 className="cw-topic">{summary}</h1><p className="cw-match-number">{roundLabel} · {game.done+1}/{game.total}</p></header>
       <div className={`cw-clock ${remaining<=2000?'cw-urgent':''}`}><strong>{Math.ceil(remaining/1000)}</strong><div className="cw-track"><div style={{width:`${remaining/50}%`}}/></div></div>
-      <div key={`${game.round}-${game.done}-${game.queue[0].movie_id}-${game.queue[1].movie_id}-${attempt}`} className={`cw-match cw-phase-${phase.replace('-auto','-win')}`}>
+      <div key={`${game.round}-${game.done}-${game.queue[0].movie_id}-${game.queue[1].movie_id}-${attempt}`} className={`cw-match cw-phase-${phase.replace('-auto','-win')}`} style={{"--cw-pair-ratio":posterRatio}}>
         {phase==='round'&&<div className={`cw-round-card cw-round-color-${game.round}`} role="status"><h2>{roundLabel}</h2><p>{roundDescription}</p></div>}
         {phase!=='waiting'&&phase!=='round'&&<><Poster movie={game.queue[0]} side="left" onImpact={()=>{if(!inactive.current&&!exiting.current)playSound('posterImpact',0.35)}} disabled={phase!=='play'} onClick={()=>finish(0)}/><span className="cw-vs">VS</span><Poster movie={game.queue[1]} side="right" onImpact={()=>{if(!inactive.current&&!exiting.current)playSound('posterImpact',0.35)}} disabled={phase!=='play'} onClick={()=>finish(1)}/></>}
         {phase.endsWith('-auto')&&<strong className="cw-auto-label">자동 선택</strong>}
@@ -264,12 +281,12 @@ function WorldCupGame(){
       <div className="cw-results">{[[1,0,2],[3,4,5],[6,7,8,9]].map((row,i)=><div className={`cw-result-row ${i===0?'cw-podium':i===1?'cw-row-2':'cw-row-3'}`} key={i}>{row.map(n=>{const m=ranking?.movies?.[n];return m&&<article key={m.movie_id} className={`cw-rank cw-rank-${m.ranking}`}><b className="cw-ranking-line">{m.rank_label}</b><div className="cw-result-poster"><img src={posterUrl(m.poster_path)} alt={m.title}/></div><small>{m.title}</small></article>})}</div>)}</div>
       
     </>:<>
-      {Capacitor.getPlatform()!=='ios'&&<button type="button" className="cw-selection-exit cw-selection-shop" disabled={loading} onClick={e=>{if(!busy.current)exit(e,'/video-shop')}}>허리우드 비디오</button>}
-      <a className="cw-selection-exit" href="/" onClick={exit} aria-label="월드컵 나가기">나가기</a>
+      {Capacitor.getPlatform()!=='ios'&&<button type="button" className="cw-selection-exit cw-selection-shop" disabled={loading} aria-disabled={rankingLoading||undefined} onClick={e=>{if(!busy.current)exit(e,'/video-shop')}}>허리우드 비디오</button>}
+      <a className="cw-selection-exit" href="/" onClick={e=>{if(rankingLoading){e.preventDefault();return}exit(e)}} aria-disabled={rankingLoading||undefined} aria-label="월드컵 나가기">나가기</a>
       <header className="cw-selection-header"><h1>씨네월드컵</h1><p className="cw-selection-summary">{summary}</p><p className="cw-selection-question">당신의 인생 영화는?</p></header>
-      <section aria-label="장르 선택"><h2>장르 선택</h2><div className="cw-grid cw-genre-grid">{GENRES.map(g=><button type="button" key={g.key} disabled={loading} aria-pressed={genre===g.key} onClick={()=>{playSound('click');if(genre!==g.key){setRanking(null);setGenre(g.key)}}}><strong>{g.label}</strong><small>{GENRE_DETAILS[g.key]}</small></button>)}</div></section>
-      <section aria-label="기간 선택"><h2>기간 선택</h2><div className="cw-grid cw-period-grid">{PERIODS.map(p=><button type="button" key={p.key} disabled={loading} aria-pressed={period===p.key} onClick={()=>{playSound('click');if(period!==p.key){setRanking(null);setPeriod(p.key)}}}>{p.label}</button>)}</div></section>
-      <div className="cw-selection-actions"><button className="cw-start cw-selection-start" disabled={loading} onClick={start}>{loading?'영화 준비 중…':'64강 시작'}</button><button className="cw-start cw-selection-start cw-ranking-button" disabled={loading||!rankingReady} onClick={()=>{if(rankingReady&&!loading)setRankingOpen(true)}}>통합 랭킹</button></div>{error&&<p className="cw-error" role="alert">{error}</p>}
+      <section aria-label="장르 선택"><h2>장르 선택</h2><div className="cw-grid cw-genre-grid">{GENRES.map(g=><button type="button" key={g.key} disabled={loading} aria-disabled={rankingLoading||undefined} aria-pressed={genre===g.key} onClick={()=>{if(busy.current)return;playSound('click');if(genre!==g.key){setRanking(null);setGenre(g.key)}}}><strong>{g.label}</strong><small>{GENRE_DETAILS[g.key]}</small></button>)}</div></section>
+      <section aria-label="기간 선택"><h2>기간 선택</h2><div className="cw-grid cw-period-grid">{PERIODS.map(p=><button type="button" key={p.key} disabled={loading} aria-disabled={rankingLoading||undefined} aria-pressed={period===p.key} onClick={()=>{if(busy.current)return;playSound('click');if(period!==p.key){setRanking(null);setPeriod(p.key)}}}>{p.label}</button>)}</div></section>
+      <div className="cw-selection-actions"><button className="cw-start cw-selection-start cw-primary-start" disabled={loading} aria-disabled={rankingLoading||undefined} onClick={start}>{loading?'영화 준비 중…':'64강 시작'}</button><button className="cw-start cw-selection-start cw-ranking-button" disabled={loading||!rankingReady} aria-disabled={rankingLoading||undefined} aria-busy={rankingLoading} onClick={openRanking}>{rankingLoading?'Loading...':'통합 랭킹'}</button></div>{error&&<p className="cw-error" role="alert">{error}</p>}
     </>}
   </section></main></div>
 }

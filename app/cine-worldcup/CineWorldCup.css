@@ -548,3 +548,15 @@
 .cw-shop-frame .cw-selection-shell .cw-selection-shop {left:4cqw;right:auto;}
 .cw-selection-shop:disabled {opacity:.5;cursor:default;}
 .cw-stage[inert] {pointer-events:none;}
+
+/* Match posters only: equal width and height, vertical center crop. */
+.cw-playing .cw-match .cw-poster { aspect-ratio: var(--cw-pair-ratio, 0.6666667); }
+.cw-playing .cw-match .cw-poster img { width:100%; height:auto; min-height:100%; object-fit:cover; position:absolute; top:50%; left:0; transform:translateY(-50%); }
+.cw-playing .cw-match .cw-poster { position:relative; }
+.cw-playing .cw-match .cw-vs,.cw-playing .cw-match .cw-timeout { top:calc((100cqw - 12px) / 4 / var(--cw-pair-ratio, 0.6666667)); }
+
+/* Compact return button: gameplay only. */
+.cw-game-shell .cw-playing .cw-back-button { min-height:28px; padding:0 10px; font-size:11px; line-height:1.2; }
+
+/* Primary game action only; keep the existing button dimensions. */
+.cw-selection-shell .cw-selection-actions .cw-primary-start { border:2px solid #ffe3a0; box-shadow:0 0 12px #ffc66b55,0 4px 18px #e56e2638,inset 0 1px 0 #ffffff44; }
