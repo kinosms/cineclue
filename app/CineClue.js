@@ -4170,8 +4170,7 @@ useEffect(() => {
           RewardAdPluginEvents.Rewarded,
           () => {
             rewarded = true
-            // On iOS the reward may arrive before the ad is dismissed.
-            if (Capacitor.getPlatform() !== 'ios') finish(true)
+            // Wait for Dismissed on both native platforms before resuming BGM.
           }
         )
 
