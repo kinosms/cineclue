@@ -39,7 +39,8 @@ import {
   setSfxEnabled, 
   pauseAudioForBackground,
   setNetworkAudioPaused,
-  getIntroAudioTasks
+  getIntroAudioTasks,
+  recoverAudioAfterAd
 } from '../library/audioManager'
 
 import {
@@ -1626,13 +1627,13 @@ function restoreAppSnapshot(options = {}) {
 
   if (screen === 'result') {
 
-    playBgm(isHorror ? 'horror_mode_bgm' : 'resultBgm', 0.25)
+    playBgm('resultBgm', 0.25)
 
     return
 
   }
 
-  playBgm(isHorror ? 'horror_mode_bgm' : 'mainBgm', 0.25)
+  playBgm('mainBgm', 0.25)
 
 }
 
@@ -2775,10 +2776,10 @@ function resumeBgmByScreen() {
     return
   }
   if (currentScreen === 'result') {
-    playBgm(isHorror ? 'horror_mode_bgm' : 'resultBgm', 0.25)
+    playBgm('resultBgm', 0.25)
     return
   }
-  playBgm(isHorror ? 'horror_mode_bgm' : 'mainBgm', 0.25)
+  playBgm('mainBgm', 0.25)
 }
 
 
@@ -4158,6 +4159,7 @@ useEffect(() => {
 
         setIsPreparingAd(false)     
         isAdShowingRef.current = false   
+        recoverAudioAfterAd()
         resumeBgmByScreen()
 
         resolve(success)
@@ -4168,7 +4170,8 @@ useEffect(() => {
           RewardAdPluginEvents.Rewarded,
           () => {
             rewarded = true
-            finish(true)
+            // On iOS the reward may arrive before the ad is dismissed.
+            if (Capacitor.getPlatform() !== 'ios') finish(true)
           }
         )
 
@@ -4230,6 +4233,7 @@ async function showRewardedLifeAd() {
 
       setIsPreparingLifeAd(false)
       isAdShowingRef.current = false
+      recoverAudioAfterAd()
       resumeBgmByScreen()
 
       resolve(success)

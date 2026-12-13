@@ -130,6 +130,18 @@ export function setBgmSpeed(rate=1) {
   if (bgm.source) { bgm.offset=(bgm.offset+(ctx.currentTime-bgm.started)*bgm.rate)%bgm.source.buffer.duration; bgm.started=ctx.currentTime; bgm.source.playbackRate.value=rate }
   bgm.rate=rate
 }
+// iOS rewarded ads can leave a running but silent Web Audio context.
+export function recoverAudioAfterAd() {
+  if (Capacitor.getPlatform() !== 'ios' || typeof window === 'undefined') return
+  pauseTrack()
+  resetSfxPool()
+  const previous = ctx
+  ctx = null
+  buffers.clear()
+  if (previous && previous.state !== 'closed') previous.close().catch(() => {})
+  unlock()
+  startTrack()
+}
 export function resumeBgm(name='mainBgm',vol=.25) { playBgm(name,vol) }
 export function pauseBgmForVideo() { if (bgm) bgm.paused=true; pauseTrack() }
 export function pauseAudioForBackground() { pauseBgmForVideo(); resetSfxPool() }

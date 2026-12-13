@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import AVFoundation
+import GoogleMobileAds
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -9,22 +10,64 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
 
+    // AdMob 개인정보 보호 설정
+
+    MobileAds.shared.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
+
+    MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
+
+    // 기존 오디오 설정
+
     do {
+
         try AVAudioSession.sharedInstance().setCategory(
+
             .playback,
+
             mode: .default,
+
             options: [.mixWithOthers]
+
         )
 
         try AVAudioSession.sharedInstance().setActive(true)
 
         print("[iOS Audio] AudioSession configured")
+
     } catch {
+
         print("[iOS Audio] AudioSession error: \(error)")
+
     }
 
+    NotificationCenter.default.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance())
+    NotificationCenter.default.addObserver(self, selector: #selector(audioBecameActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
     return true
+
 }
+
+    private func restoreAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            print("[iOS Audio] Restore error: \(error)")
+        }
+    }
+
+    @objc private func audioInterrupted(_ notification: Notification) {
+        guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+        DispatchQueue.main.async { [weak self] in
+            if UIApplication.shared.applicationState == .active { self?.restoreAudioSession() }
+        }
+    }
+
+    @objc private func audioBecameActive(_ notification: Notification) {
+        restoreAudioSession()
+    }
+
 
     func applicationWillResignActive(_ application: UIApplication) {
         // Sent when the application is about to move from active to inactive state. This can occur for certain types of temporary interruptions (such as an incoming phone call or SMS message) or when the user quits the application and it begins the transition to the background state.
