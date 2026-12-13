@@ -30,3 +30,16 @@ export const supabase = createClient(
     }
   }
 )
+
+export const RESTORE_TEST_USER = '8480d910-49a3-4bde-8963-7bf773265b9b'
+export const RESTORE_TEST_MARKER = 'cineclue_restore_test_pending'
+let restoreClient
+export function getRestoreTestClient() {
+  if (!restoreClient) restoreClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: { fetch: monitoredFetch },
+    auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true,
+      autoRefreshToken: false, storage: window.sessionStorage,
+      storageKey: 'cineclue-restore-test-auth' }
+  })
+  return restoreClient
+}

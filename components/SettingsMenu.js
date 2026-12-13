@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
-import { supabase, LINK_TEST_USER, LINK_TEST_MARKER } from '../library/supabase'
+import { supabase, LINK_TEST_USER, LINK_TEST_MARKER, RESTORE_TEST_USER, RESTORE_TEST_MARKER, getRestoreTestClient } from '../library/supabase'
 import { restorePendingWrites } from '../library/pendingWrites'
 import { isReviewPlatform, openStoreReview } from '../library/reviewManager'
 import {
@@ -96,6 +96,80 @@ export default function SettingsMenu(props) {
       setLinkTestBusy(false)
     }
   }
+
+  const [restoreEligible, setRestoreEligible] = useState(false)
+  const [restoreBusy, setRestoreBusy] = useState(false)
+  const restoreLock = useRef(false)
+  useEffect(() => {
+    if (!showSettings || window.Capacitor?.isNativePlatform?.()) return
+    let active = true
+    supabase.auth.getUser().then(({data}) => {
+      if (active) setRestoreEligible(data?.user?.id === RESTORE_TEST_USER && data.user.is_anonymous)
+    }).catch(console.error)
+    return () => { active = false }
+  }, [showSettings])
+
+  async function startRestoreTest() {
+    if (restoreLock.current || window.Capacitor?.isNativePlatform?.()) return
+    restoreLock.current = true
+    setRestoreBusy(true)
+    try {
+      const {data, error} = await supabase.auth.getUser()
+      if (error || data?.user?.id !== RESTORE_TEST_USER || !data.user.is_anonymous) throw new Error('테스트 계정이 아닙니다.')
+      await restorePendingWrites(supabase, RESTORE_TEST_USER)
+      sessionStorage.setItem(RESTORE_TEST_MARKER, RESTORE_TEST_USER)
+      const result = await getRestoreTestClient().auth.signInWithOAuth({provider:'google', options:{redirectTo:window.location.origin+'/', skipBrowserRedirect:true, queryParams:{prompt:'select_account'}}})
+      if (result.error || !result.data?.url) throw result.error || new Error('인증 URL 없음')
+      window.location.assign(result.data.url)
+    } catch (e) {
+      sessionStorage.removeItem(RESTORE_TEST_MARKER)
+      alert('복원 테스트 실패: '+e.message)
+      restoreLock.current = false
+      setRestoreBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (window.Capacitor?.isNativePlatform?.() || restoreLock.current || sessionStorage.getItem(RESTORE_TEST_MARKER) !== RESTORE_TEST_USER) return
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('code')
+    if (!code && !params.has('error') && !params.has('error_code')) return
+    restoreLock.current = true
+    setRestoreBusy(true)
+    sessionStorage.removeItem(RESTORE_TEST_MARKER)
+    async function finish() {
+      const isolated = getRestoreTestClient()
+      let switched = false
+      try {
+        const {data: current} = await supabase.auth.getUser()
+        if (current?.user?.id !== RESTORE_TEST_USER) throw new Error('현재 계정이 변경되었습니다.')
+        if (!code) throw new Error('인증이 취소되었거나 실패했습니다.')
+        const {data, error} = await isolated.auth.exchangeCodeForSession(code)
+        if (error) throw error
+        if (data?.user?.id !== LINK_TEST_USER || data.user.is_anonymous) throw new Error('지정된 Google 테스트 계정이 아닙니다.')
+        const profile = await isolated.from('characters').select('nickname,score').eq('auth_user_id',data.user.id).single()
+        if (profile.error) throw profile.error
+        if (!window.confirm(`기존 게임 기록\n닉네임: ${profile.data.nickname}\n점수: ${profile.data.score}점\n\n불러오시겠습니까?`)) return
+        await restorePendingWrites(supabase, RESTORE_TEST_USER)
+        const result = await supabase.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token})
+        if (result.error) throw result.error
+        switched = true
+        for (const key of ['cineclue_session','cineclue_current_session','cineclue_app_snapshot']) localStorage.removeItem(key)
+      } catch (e) { alert('복원 테스트: '+e.message) }
+      finally {
+        // Do not revoke the isolated session: it may now be the main session.
+        sessionStorage.removeItem('cineclue-restore-test-auth')
+        sessionStorage.removeItem('cineclue-restore-test-auth-code-verifier')
+        const url = new URL(window.location.href)
+        for (const key of ['code','error','error_code','error_description']) url.searchParams.delete(key)
+        window.history.replaceState(null,'',url.pathname+url.search+url.hash)
+        restoreLock.current = false
+        setRestoreBusy(false)
+        if (switched) window.location.reload()
+      }
+    }
+    void finish()
+  }, [])
 
   const [resetConfirm, setResetConfirm] = useState(false)
   useEffect(() => { setResetConfirm(false) }, [settingsPage, showSettings])
@@ -231,7 +305,7 @@ export default function SettingsMenu(props) {
             }}>
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px',borderBottom:'1px solid #d9c7a4',flexShrink:0}}>
                 <strong style={{color:'#33271b'}}>설정</strong>
-                <button aria-label="닫기" disabled={resetBusy || linkTestBusy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
+                <button aria-label="닫기" disabled={resetBusy || linkTestBusy || restoreBusy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
                 style={{
                   display: 'flex',
 
@@ -267,7 +341,7 @@ export default function SettingsMenu(props) {
               <div style={{display:'flex',flex:1,minHeight:0}}>
                 <nav style={{width:'30%',flexShrink:0,background:'#332b24',padding:'8px 5px',boxSizing:'border-box',overflowY:'auto'}}>
                   {['설정', ...Array.from(new Set([...(menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item)).map(item => item === '이메일' ? '고객지원' : item), '서비스 이용약관']))].map(item => (
-                    <button key={item} disabled={resetBusy || linkTestBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {
+                    <button key={item} disabled={resetBusy || linkTestBusy || restoreBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {
 
   playSound('click')
 
@@ -662,12 +736,17 @@ export default function SettingsMenu(props) {
                     </div>
                   )}
 
+                  {restoreEligible && (
+                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
+                      <button disabled={restoreBusy} onClick={startRestoreTest} style={{width:'100%',padding:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>{restoreBusy?'인증 처리 중…':'게임 기록 불러오기 테스트'}</button>
+                    </div>
+                  )}
                   {resetRecords && <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
                     <div style={{fontSize:'1rem',fontWeight:800,color:'#33271b',marginBottom:12}}>계정 삭제 및 초기화</div>
                     <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>수집한 포스터, 점수, 트로피, 닉네임, 생명 등 모든 게임 기록과 계정 정보가 삭제됩니다.</p>
                     <p style={{fontSize:11,fontWeight:700,lineHeight:1.6,color:'#D32F2F',margin:'6px 0 14px'}}>⚠️ 삭제된 정보는 복구할 수 없습니다.</p>
                     {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 계정과 모든 게임 기록을 삭제할까요?</p>}
-                    <button disabled={resetBusy || linkTestBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'계정 삭제'}</button>
+                    <button disabled={resetBusy || linkTestBusy || restoreBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'계정 삭제'}</button>
                     {resetConfirm && <button disabled={resetBusy} onClick={()=>setResetConfirm(false)} style={{width:'100%',padding:8,marginTop:6}}>취소</button>}
                   </div>}
 
