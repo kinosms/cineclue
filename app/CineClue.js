@@ -14,7 +14,7 @@ import CharacterScreen from '../components/CharacterScreen'
 import ModeScreen from '../components/ModeScreen'
 import VideoShop from './video-shop/VideoShop'
 import { irisSwitch } from '../library/videoShopTransition'
-import AppLaunchModal, { getMobileWebPlatform } from '../components/AppLaunchModal'
+import AppLaunchModal, { getMobileWebPlatform, AppRequiredModal, APP_ONLY_MODES } from '../components/AppLaunchModal'
 import LoginModal from '../components/LoginModal'
 import QuizScreen from '../components/QuizScreen'
 import DeveloperMode from '../components/DeveloperMode'
@@ -740,11 +740,15 @@ function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
   return (
     <div className="network-error-screen">
       <div className="network-error-image-wrap">
-        <img
-          src="/network_error.webp"
-          alt="네트워크 오류"
-          className="network-error-image"
-        />
+        <svg viewBox="0 0 300 420" role="img" aria-label="네트워크 오류" className="network-error-image" xmlns="http://www.w3.org/2000/svg">
+          <g fill="none" stroke="#171717" strokeWidth="11"><path d="M105 49 Q150 9 195 49 M119 65 Q150 37 181 65 M134 81 Q150 67 166 81"/><path d="M110 20 L190 108" stroke="#fff" strokeWidth="17"/><path d="M110 20 L190 108"/></g>
+          <ellipse cx="150" cy="389" rx="132" ry="17" fill="#eee"/>
+          <path d="M53 348 Q48 280 72 204 Q95 145 150 145 Q222 145 244 225 L250 354 Q248 392 150 393 Q52 391 53 348" fill="#f2f2f2"/>
+          <path d="M36 342 L48 218 Q57 120 150 120 Q240 120 252 219 L267 343 Q270 370 253 360 L232 321 Q221 356 208 328 L184 220 L167 224 L156 316 Q145 342 134 313 L132 220 L118 217 L106 324 Q95 350 82 327 L64 359 Q36 375 36 342" fill="#202020"/>
+          <ellipse cx="181" cy="254" rx="14" ry="16" fill="#222"/><circle cx="185" cy="258" r="5" fill="#fff"/>
+          <rect x="128" y="294" width="65" height="79" rx="10" fill="#333"/><circle cx="142" cy="309" r="5" fill="#777"/>
+          <ellipse cx="119" cy="353" rx="23" ry="20" fill="#f5f5f5"/><ellipse cx="200" cy="353" rx="23" ry="20" fill="#f5f5f5"/>
+        </svg>
 
         <span className="network-error-bubble-dots">
           {dots}
@@ -1563,6 +1567,8 @@ function restoreAppSnapshot(options = {}) {
     return () => clearTimeout(timer)
   }, [screen, networkBlocked, showSettings, settingsPage])
   const [launchPlatform, setLaunchPlatform] = useState(null)
+  const [showAppRequired, setShowAppRequired] = useState(false)
+  const requireMobileApp = () => setShowAppRequired(true)
   useEffect(() => {
     const platform = getMobileWebPlatform()
     if (!platform) return
@@ -1675,7 +1681,7 @@ function restoreAppSnapshot(options = {}) {
   const [trophyRetry, setTrophyRetry] = useState(0)
   useEffect(() => {
     const userId = authUser?.id
-    if (!userId || screen !== 'grade') return
+    if (!Capacitor.isNativePlatform() || !userId || screen !== 'grade') return
     let active = true
     const controller = new AbortController()
     setTrophyData(prev => prev.userId === userId && prev.status === 'ready' ? prev : { userId, rows: [], status: 'loading' })
@@ -1874,6 +1880,7 @@ function confirmLevelTitle() {
 
   // 내 프로필 정보 변경
   const updateMyProfile = async (changes) => {
+    if (!Capacitor.isNativePlatform()) { requireMobileApp(); return }
     if (!currentUser || !authUser) {
       throw new Error('사용자 정보 없음')
     }
@@ -1990,7 +1997,7 @@ function confirmLevelTitle() {
       if (disposed || busy || !nativeActive || document.visibilityState === 'hidden') return
       busy = true
       try {
-        const { error } = await supabase.rpc('cineclue_touch_activity')
+        const { error } = Capacitor.isNativePlatform() ? await supabase.rpc('cineclue_touch_activity') : {}
         if (error) console.warn('activity update failed', error)
       } catch (error) {
         console.warn('activity update failed', error)
@@ -2040,6 +2047,7 @@ function confirmLevelTitle() {
     return () => { active = false }
   }, [authUser?.id])
   async function changeCollectionSharing(value) {
+    if (!Capacitor.isNativePlatform()) { requireMobileApp(); return }
     if (!authUser || sharingBusy) return
     setSharingBusy(true)
     try {
@@ -2651,16 +2659,29 @@ function confirmLevelTitle() {
 
     // 기존 사용자 불러오기 (사망 상태 포함)
 let activeUser = loadedUsers[0]
+const webOnly = !Capacitor.isNativePlatform()
+// Preserve existing score and lives; never delete legacy rows.
+if (webOnly && activeUser) {
+  if (loadedUsers.length !== 1) throw new Error('Legacy web account has multiple characters; migration required')
+  if (activeUser.charId !== 'sadako' || activeUser.nickname !== '외로운웹유저') {
+    const { error: migrationError } = await supabase.from('characters')
+      .update({ char_id: 'sadako', nickname: '외로운웹유저' })
+      .eq('auth_user_id', user.id).eq('char_id', activeUser.charId)
+    if (migrationError) throw migrationError
+    activeUser = { ...activeUser, charId: 'sadako', nickname: '외로운웹유저' }
+  }
+}
 
 // 실제 신규 사용자만 프로필 생성
 if (!activeUser) {
 
-  const initialChar = CHARS[Math.floor(Math.random() * CHARS.length)]
+  const initialChar = webOnly ? CHARS.find(c => c.id === 'sadako') : CHARS[Math.floor(Math.random() * CHARS.length)]
+  const initialNickname = webOnly ? '외로운웹유저' : initialChar.name
 
   const defaultProfile = {
     auth_user_id: user.id,
     char_id: initialChar.id,
-    nickname: initialChar.name,
+    nickname: initialNickname,
     score: 0,
     lives: 20
   }
@@ -2673,7 +2694,7 @@ if (!activeUser) {
 
   activeUser = {
     charId: initialChar.id,
-    nickname: initialChar.name,
+    nickname: initialNickname,
     score: 0,
     lives: 20,
     userId: user.id,
@@ -3268,7 +3289,7 @@ useEffect(() => {
         : [s.buttons.common])
     ]).filter(Boolean)
     const required = new Set(home)
-    const images = [...new Set([...home, '/network_error.webp', '/no_poster.webp', ...skinImages])]
+    const images = [...new Set([...home, '/no_poster.webp', ...skinImages])]
     const tasks = images.map(src => ({ required: required.has(src), run: async () => {
       const img = new Image()
       img.src = src
@@ -3657,6 +3678,7 @@ useEffect(() => {
 
 
   async function saveCollection(movie) {
+    if (!Capacitor.isNativePlatform()) return
     if (!authUser) return
     if (!supabase) return
     // 포스터 없으면 컬렉션 저장 안 함
@@ -3965,6 +3987,7 @@ useEffect(() => {
   }
 
   async function handleRevive() {
+    if (!Capacitor.isNativePlatform()) { requireMobileApp(); return }
 
     if (!deathMessage || reviveLockRef.current) return
     if (!authUser?.id) return
@@ -4211,7 +4234,7 @@ useEffect(() => {
 
   
 async function showRewardedLifeAd() {
-  if (!Capacitor.isNativePlatform()) return showWebReward('revive-character', setIsPreparingLifeAd, '캐릭터 부활 및 생명 10개')
+  if (!Capacitor.isNativePlatform()) { requireMobileApp(); return false }
   if (isAdShowingRef.current) return false
   isAdShowingRef.current = true
   stopBgm()
@@ -4277,6 +4300,7 @@ async function showRewardedLifeAd() {
 }
 
 async function handleShowAnswers() {
+  if (!Capacitor.isNativePlatform()) { requireMobileApp(); return }
   const hiddenMovies = results.filter(r => r.correct !== true && r.id != null && !showAnswers.includes(r.id))
   if (!hiddenMovies.length || isAdShowingRef.current) return
   try {
@@ -4340,7 +4364,7 @@ async function handleShowAnswers() {
       })
 
       profileVersionsRef.current.set(userId, (profileVersionsRef.current.get(userId) || 0) + 1)
-      setTrophyRetry(v => v + 1)
+      if (Capacitor.isNativePlatform()) setTrophyRetry(v => v + 1)
       const data = await loadRanking({ supabase })
       setRanking(data)
     }
@@ -4771,6 +4795,7 @@ const goNextCastingQuiz = () => {
 
 
   async function loadMovies(selectedGrade = selGrade) {
+    if (!Capacitor.isNativePlatform() && APP_ONLY_MODES.includes(selectedGrade)) { requireMobileApp(); return }
     if (!currentUser?.userId) {
       setScreen('char')
       setLoading(false)
@@ -5946,7 +5971,7 @@ useEffect(() => {
       )
 
       try {
-        const { error } = await supabase.rpc('cineclue_touch_activity')
+        const { error } = Capacitor.isNativePlatform() ? await supabase.rpc('cineclue_touch_activity') : {}
         if (error) console.warn('activity update failed', error)
       } catch (error) { console.warn('activity update failed', error) }
 
@@ -6165,7 +6190,7 @@ useEffect(() => {
         show={deathMessage && (screen === 'quiz' || screen === 'grade')}
         selChar={selChar}
         CharAvatar={CharAvatar}
-        isNativeApp={isNativeApp() || webAdsEnabled}
+        isNativeApp={Capacitor.isNativePlatform()}
         isReviving={isReviving}
         isRevived={isRevived}
         onRevive={handleRevive}
@@ -6265,6 +6290,7 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          onRequireApp={requireMobileApp}
           onOpenVideoShop={() => irisSwitch(() => setScreen('videoShop'))}
           appLaunchBlocked={Boolean(launchPlatform) && screen === 'grade'}
           movieSearchClient={supabase}
@@ -6593,7 +6619,7 @@ useEffect(() => {
 
 
       {rankingOrigin && screen === rankingOrigin && (
-        <div style={{display:sharedCollection ? 'none' : 'contents'}}><RankingScreen onOpenCollection={setSharedCollection} ranking={fullRanking} rankingError={rankingError} currentUser={currentUser} LEVEL_TITLES={LEVEL_TITLES}
+        <div style={{display:sharedCollection ? 'none' : 'contents'}}><RankingScreen onOpenCollection={row => { if (row.nickname !== '외로운웹유저') setSharedCollection(row) }} ranking={fullRanking} rankingError={rankingError} currentUser={currentUser} LEVEL_TITLES={LEVEL_TITLES}
           selGrade={rankingOrigin === 'result' ? selGrade : 'default'}
           displayScore={rankingOrigin === 'result' ? score : (fullRanking.find(r => String(r.user_id) === String(currentUser?.userId))?.score ?? currentUser?.score ?? 0)}
           CHARS={CHARS} CharAvatar={CharAvatar} authUser={authUser}
@@ -6734,6 +6760,7 @@ useEffect(() => {
 
         showProfile={isHomeProfile || showProfile}
         editable={isHomeProfile}
+        onRequireApp={requireMobileApp}
         hasNewLevelTitle={isHomeProfile && hasNewLevelTitle}
         lastSeenLevel={lastSeenLevel}
         confirmLevelTitle={confirmLevelTitle}
@@ -6854,6 +6881,7 @@ useEffect(() => {
 
     </div>
     )}
+    {showAppRequired && !networkBlocked && <AppRequiredModal onDismiss={()=>setShowAppRequired(false)} />}
     {networkBlocked && <NetworkOverlay>{networkLong ? <div style={{width:'100%',height:'100%',background:'#fff'}}><NetworkErrorScreen retryCount={retryCount} onHome={() => { if (window.confirm("현재 라운드를 종료하고 연결 복구 후 홈으로 이동할까요?")) { homeAfterRecovery.current = true; void networkWatcher.current?.probe() } }} onRetry={async () => { if (!await networkWatcher.current?.probe()) setRetryCount(v => (v+1)%3) }} /></div> : null}</NetworkOverlay>}
     </>
 

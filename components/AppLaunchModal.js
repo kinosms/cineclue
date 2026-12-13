@@ -1,4 +1,5 @@
 'use client'
+import { createPortal } from 'react-dom'
 import { useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 
@@ -44,4 +45,20 @@ export default function AppLaunchModal({ platform, onDismiss }) {
       </section>
     </div>
   )
+}
+
+export const APP_ONLY_MODES = ['horror','hk','sf','action','romance','comedy']
+export function AppRequiredModal({ onDismiss }) {
+  const platform = getMobileWebPlatform()
+  if (typeof document === 'undefined' || Capacitor.isNativePlatform()) return null
+  const url = platform === 'android' ? ANDROID_STORE : IOS_STORE
+  const button = { width:'100%', minHeight:46, borderRadius:10, fontSize:15, fontWeight:700, cursor:'pointer', background:'transparent', border:'1.5px solid #fff', color:'#fff' }
+  return createPortal(<div style={{position:'fixed',inset:0,zIndex:2147483646,background:'rgba(0,0,0,.78)',display:'flex',alignItems:'center',justifyContent:'center',padding:20,touchAction:'none'}}>
+    <section role="dialog" aria-modal="true" aria-label="씨네클루 앱 이용 안내" style={{width:'100%',maxWidth:310,padding:20,color:'#fff',textAlign:'center',boxSizing:'border-box'}}>
+      <div style={{fontSize:20,fontWeight:900,marginBottom:16}}>씨네클루 앱에서 이용해주세요</div>
+      
+      {platform && url ? <button type="button" style={button} onClick={()=>window.location.assign(url)}>앱 설치하기</button> : <p style={{fontSize:14,lineHeight:1.7}}>앱스토어와 플레이스토어에서 <br / >‘씨네클루’를 검색해주세요.</p>}
+      <button type="button" style={{...button,marginTop:24}} onClick={onDismiss}>{platform && url ? '닫기' : '확인'}</button>
+    </section>
+  </div>,document.body)
 }

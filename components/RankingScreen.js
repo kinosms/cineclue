@@ -56,7 +56,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
   })
   const renderPosterCount = count => <span style={{whiteSpace:'nowrap',...posterDecoration(count)}}>{Number(count || 0).toLocaleString()}개</span>
   const collectionButton = r => {
-    if (!r || !authUser || String(r.user_id) === String(authUser.id) || r.collection_shared !== true) return null
+    if (!r || !authUser || String(r.user_id) === String(authUser.id) || r.collection_shared !== true || r.nickname === '외로운웹유저') return null
     return <button onClick={() => { playSound('click'); onOpenCollection?.(r) }} style={{height:16,padding:'0 3px',border:0,borderRadius:3,fontSize:'0.48rem',fontWeight:700,background:'#80551f',color:'#fff5df',cursor:'pointer',whiteSpace:'nowrap'}}>컬렉션 보러가기</button>
   }
   const renderActivity = row => {
@@ -70,7 +70,7 @@ export default function RankingScreen({ onOpenCollection, ranking, currentUser, 
     return <span style={{fontSize:'0.58rem',fontWeight:500,whiteSpace:'nowrap',color:recent ? (darkPanel ? '#8ee6a2' : '#28723b') : (darkPanel ? '#c0c0c0' : '#68635c')}}> · {label}{recent ? '' : ' 방문'}</span>
   }
   const renderTrophies = r => <span style={{display:'flex',alignItems:'center',gap:3,fontSize:'0.7rem',fontWeight:700}}><img src="/icons/trophy_score.webp" alt="트로피" style={{width:17,height:17,objectFit:'contain'}}/>{Number(r?.trophy_count || 0).toLocaleString()}개</span>
-  const sorted = [...(ranking || [])].map(r => String(r.user_id) === String(currentUser?.userId) ? {...r, score: displayScore ?? r.score} : r).filter(r => !isCollection || Number(r.poster_count) > 0).sort((a,b) =>
+  const sorted = [...(ranking || [])].map(r => String(r.user_id) === String(currentUser?.userId) ? {...r, score: displayScore ?? r.score} : r).filter(r => !isCollection || (r.nickname !== '외로운웹유저' && Number(r.poster_count) > 0)).sort((a,b) =>
     (isCollection ? Number(b.poster_count || 0) - Number(a.poster_count || 0) : Number(b.score || 0) - Number(a.score || 0)) ||
     (Date.parse(b.last_played || '') || 0) - (Date.parse(a.last_played || '') || 0) || String(a.user_id).localeCompare(String(b.user_id)))
   const ranked = sorted.map((r,i) => ({...r, rank: i+1}))

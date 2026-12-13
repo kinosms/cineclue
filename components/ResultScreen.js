@@ -1,5 +1,6 @@
 'use client'
 
+import { Capacitor } from '@capacitor/core'
 import { playSound} from '../library/audioManager'
 import { isAndroidApp } from '../utils/platform'
 import { getModeSkin } from './ModeSkins'
@@ -571,7 +572,7 @@ const sortedRanking = [...patchedRanking].sort(
           <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 20px 4px', flexShrink: 0, visibility: hasFail && (skipResultAnimation || showResultButtons) ? 'visible' : 'hidden' }}>
             <button
               type="button"
-              aria-label="광고 보고 이번 라운드 모든 정답 보기"
+              aria-label={Capacitor.isNativePlatform() ? "광고 보고 이번 라운드 모든 정답 보기" : "정답 보기"}
               onClick={async () => {
                 playSound('click')
                 try { await handleShowAnswers() }
@@ -586,8 +587,8 @@ const sortedRanking = [...patchedRanking].sort(
                 whiteSpace: 'nowrap'
                 }}>
               정답 보기
-              <span style={{ background: '#FFD15C', color: '#21170D', borderRadius: 4,
-                padding: '1px 5px', fontSize: '0.75rem', fontWeight: 900, lineHeight: 1 }}>AD</span>
+              {Capacitor.isNativePlatform() && <span style={{ background: '#FFD15C', color: '#21170D', borderRadius: 4,
+                padding: '1px 5px', fontSize: '0.75rem', fontWeight: 900, lineHeight: 1 }}>AD</span>}
             </button>
           </div>
         )}

@@ -464,9 +464,19 @@ export default function ReviveOverlay({
         생명 20개가 지급됩니다.
         <br />
         <br />
-        수집한 영화 포스터와
-        <br />
-        플레이 기록은 유지됩니다.
+        {isNativeApp ? (
+          <>
+            수집한 영화 포스터와
+            <br />
+            플레이 기록은 유지됩니다.
+          </>
+        ) : (
+          <>
+            씨네클루 앱을 설치하고
+            <br />
+            모든 기능을 이용해 보세요.
+          </>
+        )}
       </div>
 
       <div style={{

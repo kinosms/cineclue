@@ -1,4 +1,6 @@
 'use client'
+import { Capacitor } from '@capacitor/core'
+import { APP_ONLY_MODES } from './AppLaunchModal'
 import { trackEvent } from '../library/analytics'
 import { playSound } from '../library/audioManager'
 import SettingsMenu from './SettingsMenu'
@@ -12,6 +14,7 @@ export default function ModeScreen(props) {
 
   const {
     appLaunchBlocked = false,
+    onRequireApp,
     modeStats = {},
     resetRecords, resetBusy,
     collectionSharing, sharingBusy, changeCollectionSharing,
@@ -175,12 +178,14 @@ const menuBadgeStyle = {
 
 }
 
-const worldcupLocked = !authUser || !trophyReady || !unlockedModes.includes('worldcup')
+const webOnly = !Capacitor.isNativePlatform()
+const worldcupLocked = webOnly || !authUser || !trophyReady || !unlockedModes.includes('worldcup')
 const attendanceDays = key => ['horror','hk','sf'].includes(key) ? 3 : ['action','romance','comedy'].includes(key) ? 5 : 0
-const attendanceLocked = key => attendanceDays(key) > 0 && !unlockedModes.includes(key)
+const attendanceLocked = key => (webOnly && APP_ONLY_MODES.includes(key)) || attendanceDays(key) > 0 && !unlockedModes.includes(key)
 async function handleModeStart(m) {
 
   if (loading || startingRef.current) return
+  if (webOnly && APP_ONLY_MODES.includes(m.key)) { onRequireApp?.(); return }
 
   if (isGuestLocked(m)) {
 
@@ -393,6 +398,7 @@ async function handleModeStart(m) {
     aria-label="컬렉션"
     onClick={() => {
       trackEvent('collection_click', {userId:authUser?.id, source:'home'})
+      if (webOnly) { onRequireApp?.(); return }
       playSound('click')
 
       if (!authUser) {
@@ -417,7 +423,7 @@ async function handleModeStart(m) {
 
     <span style={menuBadgeStyle}>
 
-      {authUser ? (posterCount || 0) : 0}
+      {!webOnly && authUser ? (posterCount || 0) : 0}
 
     </span>
 
@@ -434,6 +440,7 @@ async function handleModeStart(m) {
     aria-label="트로피"
     onClick={() => {
       trackEvent('trophy_click', {userId:authUser?.id, source:'home'})
+      if (webOnly) { onRequireApp?.(); return }
       playSound('click')
       if (!authUser) {
         showAppToast('로그인 후 이용 가능합니다')
@@ -445,14 +452,14 @@ async function handleModeStart(m) {
   >
     <div style={menuNotificationIconWrap}>
       <img src="/icons/trophy.webp" alt="" style={menuIconStyle} />
-      {authUser && hasNewTrophy && (
+      {!webOnly && authUser && hasNewTrophy && (
         <span style={menuNotificationStyle} />
       )}
     </div>
 
     <span style={menuBadgeStyle}>
 
-      {authUser ? (earnedTrophyCount ?? '–') : 0}
+      {!webOnly && authUser ? (earnedTrophyCount ?? '–') : 0}
 
     </span>
 
@@ -532,6 +539,7 @@ async function handleModeStart(m) {
   </button>
   <button type="button" className="pressable" aria-label={worldcupLocked ? '씨네월드컵 잠김' : '씨네월드컵 입장'} onClick={() => {
     playSound('click')
+    if (webOnly) { onRequireApp?.(); return }
     if (!authUser) { showAppToast('로그인 후 이용 가능합니다'); return }
     if (!trophyReady) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다. 다시 시도해 주세요.'); return }
     if (worldcupLocked) { showAppToast('영화 포스터 50장을 수집하면 씨네월드컵이 열립니다.'); return }

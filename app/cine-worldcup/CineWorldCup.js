@@ -10,6 +10,7 @@ import { supabase } from '../../library/supabase'
 import { GENRES, PERIODS, TOURNAMENT_SIZE, posterUrl, newRound, advance } from './worldcupUtils'
 import { trackEvent } from '../../library/analytics'
 import './CineWorldCup.css'
+import { AppRequiredModal } from '../../components/AppLaunchModal'
 
 const GENRE_DETAILS = {
   all: '애니메이션 제외',
@@ -50,6 +51,7 @@ export default function CineWorldCup(){
   useEffect(()=>{
     let cancelled=false
     irisReveal()
+    if (!Capacitor.isNativePlatform()) { setAccess('app-required'); return }
     async function check(){
       try{
         const {data:auth,error:authError}=await supabase.auth.getSession()
@@ -64,7 +66,8 @@ export default function CineWorldCup(){
     check()
     return()=>{cancelled=true}
   },[retry])
-  if(access==='allowed')return <WorldCupGame/>
+  if(access==='app-required') return <AppRequiredModal onDismiss={()=>irisNavigate(router,'/')} />
+   if(access==='allowed')return <WorldCupGame/>
   return <div className="cw-shop-frame"><main className="cw-shell cw-selection-shell"><section className="cw-stage" style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',gap:16,padding:24,textAlign:'center'}}>
     <h1>씨네월드컵</h1>
     <p role="status">{access==='checking'?'미션 정보를 확인 중입니다.':access==='error'?'미션 정보를 불러오지 못했습니다.':'영화 포스터 50장을 수집하면 씨네월드컵이 열립니다.'}</p>

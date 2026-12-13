@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { Capacitor } from '@capacitor/core'
 import MovieFlipCard from './MovieFlipCard'
 import { playSound, pauseBgmForVideo } from '../library/audioManager'
 
 export default function ProfileModal(props) {
 
   const {
-    editable = false, CHARS = [], onChangeCharacter, onChangeNickname,
+    editable = false, CHARS = [], onChangeCharacter, onChangeNickname, onRequireApp,
     profileLoadError = false,
     showProfile,
     setShowProfile,
@@ -63,6 +64,7 @@ export default function ProfileModal(props) {
 
   }, [showProfile, editable])
   async function save(action, value) {
+    if (!Capacitor.isNativePlatform()) { onRequireApp?.(); return }
     if (!editable || saving || !value) return
     setSaving(true); setError('')
     try { await action(value); setEditor(null) }
@@ -169,6 +171,8 @@ const genreImages = {
   }
 
   const isLoading = !profileStats && !profileLoadError
+  const hideTrophies = !Capacitor.isNativePlatform() &&
+    (editable || profileUser?.nickname === '외로운웹유저')
 
   // 레벨업 연출 상태
 const actualScore = editable
@@ -636,7 +640,7 @@ if (!showProfile) return null
                           </div>
 
                         </div>
-                          {editable && <button type="button" aria-label="캐릭터 변경" disabled={saving || !CHARS.length} style={{ ...pencilStyle, position: 'absolute', right: -4, bottom: -2 }} onClick={() => { playSound('click'); setCharacterIndex(Math.max(0, CHARS.findIndex(c => c.id === currentUser?.charId))); setEditor('character'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>}
+                          {editable && <button type="button" aria-label="캐릭터 변경" disabled={saving || !CHARS.length} style={{ ...pencilStyle, position: 'absolute', right: -4, bottom: -2 }} onClick={() => { playSound('click'); if (!Capacitor.isNativePlatform()) { onRequireApp?.(); return }; setCharacterIndex(Math.max(0, CHARS.findIndex(c => c.id === currentUser?.charId))); setEditor('character'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>}
                         </div>
                       </div>}
                       <div style={{ fontSize: '0.95rem', color: '#555574', marginTop: 4, fontWeight: 600, minHeight: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -676,7 +680,7 @@ if (!showProfile) return null
                           </form>
                         ) : <span style={{ position: 'relative', maxWidth: '75%', overflowWrap: 'anywhere' }}>
                           {(editable ? currentUser?.nickname : profileUser?.nickname) || '-'}
-                          {editable && <button type="button" aria-label="닉네임 변경" disabled={saving} style={{ ...pencilStyle, position: 'absolute', left: '100%', bottom: 0, marginLeft: 3 }} onClick={() => { playSound('click'); setName(currentUser?.nickname || ''); setEditor('name'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>}
+                          {editable && <button type="button" aria-label="닉네임 변경" disabled={saving} style={{ ...pencilStyle, position: 'absolute', left: '100%', bottom: 0, marginLeft: 3 }} onClick={() => { playSound('click'); if (!Capacitor.isNativePlatform()) { onRequireApp?.(); return }; setName(currentUser?.nickname || ''); setEditor('name'); setError('') }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></svg></button>}
                         </span>}
                       </div>
                       {editable && editor !== 'character' && error && (
@@ -817,7 +821,7 @@ if (!showProfile) return null
                       <div style={{
                         display: 'grid',
 
-                        gridTemplateColumns: '1fr .75fr 1fr 1fr 1.05fr',
+                        gridTemplateColumns: hideTrophies ? '1fr 1fr 1fr 1.05fr' : '1fr .75fr 1fr 1fr 1.05fr',
 
                         gap: 0,
 
@@ -874,7 +878,7 @@ if (!showProfile) return null
                             : '-'
 
                         ]
-                        ].map(([k, v], i) => (
+                        ].filter(([k]) => !hideTrophies || k !== '트로피').map(([k, v], i, items) => (
 
                         <div
 
@@ -888,7 +892,7 @@ if (!showProfile) return null
 
                             textAlign: 'center',
 
-                            borderRight: i < 4
+                            borderRight: i < items.length - 1
 
                               ? '1px solid #DAD6E7'
 
@@ -918,7 +922,7 @@ if (!showProfile) return null
 
                           <div style={{
 
-                            fontSize: i === 4 ? '0.68rem' : '0.78rem',
+                            fontSize: k === '최근 플레이' ? '0.68rem' : '0.78rem',
 
                             fontWeight: 800,
 
