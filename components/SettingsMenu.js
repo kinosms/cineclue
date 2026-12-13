@@ -3,6 +3,8 @@
 import { useEffect, useState, useRef } from 'react'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
+import { supabase, LINK_TEST_USER, LINK_TEST_MARKER } from '../library/supabase'
+import { restorePendingWrites } from '../library/pendingWrites'
 import { isReviewPlatform, openStoreReview } from '../library/reviewManager'
 import {
   playSound,
@@ -46,6 +48,52 @@ export default function SettingsMenu(props) {
     } catch (error) {
       console.error('policy page open error', error)
       window.alert('페이지를 열 수 없습니다. 다시 시도해 주세요.')
+    }
+  }
+
+  const [linkTestUser, setLinkTestUser] = useState(null)
+  const [linkTestBusy, setLinkTestBusy] = useState(false)
+  const linkTestLock = useRef(false)
+  useEffect(() => {
+    if (!showSettings || window.Capacitor?.isNativePlatform?.()) return
+    let active = true
+    setLinkTestUser(null)
+    supabase.auth.getUser().then(({ data, error }) => {
+      if (!active || error) return
+      const user = data?.user
+      if (user?.id === LINK_TEST_USER) {
+        setLinkTestUser(user)
+        sessionStorage.removeItem(LINK_TEST_MARKER)
+      }
+    }).catch(console.error)
+    return () => { active = false }
+  }, [showSettings])
+
+  async function startGoogleLinkTest() {
+    if (linkTestLock.current || window.Capacitor?.isNativePlatform?.()) return
+    linkTestLock.current = true
+    setLinkTestBusy(true)
+    try {
+      const { data, error } = await supabase.auth.getUser()
+      if (error) throw error
+      if (data?.user?.id !== LINK_TEST_USER || !data.user.is_anonymous) {
+        throw new Error('테스트 대상 익명 계정이 아닙니다.')
+      }
+      await restorePendingWrites(supabase, LINK_TEST_USER)
+      sessionStorage.setItem(LINK_TEST_MARKER, LINK_TEST_USER)
+      const result = await supabase.auth.linkIdentity({
+        provider: 'google',
+        options: { redirectTo: window.location.origin + '/', skipBrowserRedirect: true,
+          queryParams: { prompt: 'select_account' } }
+      })
+      if (result.error) throw result.error
+      if (!result.data?.url) throw new Error('인증 URL이 없습니다.')
+      window.location.assign(result.data.url)
+    } catch (error) {
+      sessionStorage.removeItem(LINK_TEST_MARKER)
+      alert('Google 연동 테스트 실패: ' + (error?.message || String(error)))
+      linkTestLock.current = false
+      setLinkTestBusy(false)
     }
   }
 
@@ -171,7 +219,7 @@ export default function SettingsMenu(props) {
 
         </button>
         {settingsPage && settingsPage !== '프로필' && (
-          <div onClick={() => { if (!resetBusy) { setSettingsPage(null); setShowSettings(false) } }} style={{
+          <div onClick={() => { if (!resetBusy && !linkTestBusy) { setSettingsPage(null); setShowSettings(false) } }} style={{
             position:'fixed', inset:0, background:'rgba(0,0,0,.65)', zIndex:120,
             display:'flex', alignItems:'center', justifyContent:'center'
           }}>
@@ -183,7 +231,7 @@ export default function SettingsMenu(props) {
             }}>
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px',borderBottom:'1px solid #d9c7a4',flexShrink:0}}>
                 <strong style={{color:'#33271b'}}>설정</strong>
-                <button aria-label="닫기" disabled={resetBusy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
+                <button aria-label="닫기" disabled={resetBusy || linkTestBusy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
                 style={{
                   display: 'flex',
 
@@ -219,7 +267,7 @@ export default function SettingsMenu(props) {
               <div style={{display:'flex',flex:1,minHeight:0}}>
                 <nav style={{width:'30%',flexShrink:0,background:'#332b24',padding:'8px 5px',boxSizing:'border-box',overflowY:'auto'}}>
                   {['설정', ...Array.from(new Set([...(menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item)).map(item => item === '이메일' ? '고객지원' : item), '서비스 이용약관']))].map(item => (
-                    <button key={item} disabled={resetBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {
+                    <button key={item} disabled={resetBusy || linkTestBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {
 
   playSound('click')
 
@@ -603,12 +651,23 @@ export default function SettingsMenu(props) {
                     </button>
                   )}
 
+                  {linkTestUser?.id === LINK_TEST_USER && (
+                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
+                      <p style={{fontSize:12,color:'#685b49'}}>임시 테스트 · 기존 유저 ID 유지 확인</p>
+                      {linkTestUser.is_anonymous ? (
+                        <button disabled={linkTestBusy} onClick={startGoogleLinkTest} style={{width:'100%',padding:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>
+                          {linkTestBusy ? '저장 및 인증 준비 중…' : 'Google 연동 테스트'}
+                        </button>
+                      ) : <p style={{fontSize:12,fontWeight:700,color:'#28723b'}}>SNS 연동 완료 · 유저 ID 유지 확인</p>}
+                    </div>
+                  )}
+
                   {resetRecords && <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
                     <div style={{fontSize:'1rem',fontWeight:800,color:'#33271b',marginBottom:12}}>계정 삭제 및 초기화</div>
                     <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>수집한 포스터, 점수, 트로피, 닉네임, 생명 등 모든 게임 기록과 계정 정보가 삭제됩니다.</p>
                     <p style={{fontSize:11,fontWeight:700,lineHeight:1.6,color:'#D32F2F',margin:'6px 0 14px'}}>⚠️ 삭제된 정보는 복구할 수 없습니다.</p>
                     {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 계정과 모든 게임 기록을 삭제할까요?</p>}
-                    <button disabled={resetBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'계정 삭제'}</button>
+                    <button disabled={resetBusy || linkTestBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'계정 삭제'}</button>
                     {resetConfirm && <button disabled={resetBusy} onClick={()=>setResetConfirm(false)} style={{width:'100%',padding:8,marginTop:6}}>취소</button>}
                   </div>}
 
