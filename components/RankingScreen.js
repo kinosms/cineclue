@@ -469,16 +469,6 @@ return () => {
 
 </button>
       </div>
-      <div style={{position:'relative',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1.35fr) auto auto',alignItems:'center',gap:6,flexShrink:0,height:76,minHeight:76,boxSizing:'border-box',padding:'8px 10px',marginBottom:12,borderRadius:12,background:rankingSkin.panelBg,border:`2px solid ${rankingSkin.panelBorder}`,boxShadow:'0 5px 15px rgba(0,0,0,.35), inset 0 0 0 2px rgba(255,255,255,.12)',color:rankingSkin.text,minWidth:0}}>
-        <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,minWidth:0}}>
-          <CharAvatar charId={selChar} size={34}/>
-          <div style={{fontSize:'0.68rem',fontWeight:700,textAlign:'center',overflowWrap:'anywhere',lineHeight:1.2,maxWidth:'100%'}}>{currentUser?.nickname || 'USER'}</div>
-        </div>
-        <div style={{fontSize:'0.95rem',fontWeight:800,lineHeight:1.2,textAlign:'center',minWidth:0,overflowWrap:'anywhere'}}>{title}</div>
-        <div style={{fontSize:'1rem',fontWeight:900,color:isSciFi?'#78efff':isHorrorParty?'#ffd19a':'#80551f',whiteSpace:'nowrap'}}>{isCollection ? '포스터 수' : `Lv.${level}`}</div>
-        <div style={{fontSize:'clamp(1rem, 4.5vw, 1.4rem)',fontWeight:900,color:rankingSkin.text,whiteSpace:'nowrap'}}>{isCollection ? renderPosterCount(myPosterCount) : `${points.toLocaleString()}점`}</div>
-
-      </div>
       <div key={rankingTab} style={{flex:1,minHeight:0,position:'relative',animation:activeRise ? 'none' : 'rankingDrop .3s ease-out both',overflow:'hidden'}}>
         <style>{`@keyframes rankingDrop {from {opacity:0;transform:translateY(-16px)} to {opacity:1;transform:translateY(0)}}`}</style>
         {loading || rankingError || !ranked.length ? <div style={{height:'100%',display:'grid',placeItems:'center',background:rankingSkin.panelBg,border:`2px solid ${rankingSkin.panelBorder}`,borderRadius:12,color:rankingSkin.text}}>{loading ? 'loading...' : rankingError ? '랭킹을 불러오지 못했습니다. 다시 열어 주세요.' : '랭킹 정보가 없습니다'}</div> : <>

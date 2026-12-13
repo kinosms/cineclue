@@ -6,6 +6,7 @@ import { useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { irisNavigate, irisReveal } from '../library/videoShopTransition'
 import ModeEffects from './ModeEffects'
+import HomeAnnouncement, { useHomeAnnouncement } from './HomeAnnouncement'
 
 export default function ModeScreen(props) {
 
@@ -50,6 +51,7 @@ export default function ModeScreen(props) {
     onOpenVideoShop, onOpenDeveloper, movieSearchClient, movieSearchNormalize, onSearchMovie
   } = props
 
+  const announcement = useHomeAnnouncement(screen === 'grade' && !appLaunchBlocked && !showSettings && !settingsPage && !loading && Boolean(currentUser), authUser?.id, movieSearchClient)
   const router = useRouter()
   useEffect(() => { if (screen === 'grade') irisReveal() }, [screen])
   const startingRef = useRef(false)
@@ -670,6 +672,7 @@ async function handleModeStart(m) {
 
           
         </div>
+        {screen === 'grade' && !appLaunchBlocked && !showSettings && !settingsPage && !loading && announcement && <HomeAnnouncement key={announcement.key} pages={announcement.pages} onClose={announcement.close} />}
       </div>
     </div>
   )
