@@ -4,8 +4,7 @@ import { useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 
 const ANDROID_STORE = 'https://play.google.com/store/apps/details?id=com.cineclue.app'
-// Set the exact App Store product URL after public release.
-const IOS_STORE = process.env.NEXT_PUBLIC_CINECLUE_IOS_STORE_URL || ''
+const IOS_STORE = 'https://apps.apple.com/kr/app/id6843188705'
 const STORAGE_KEY = 'cineclue_app_prompt_until'
 
 export function getMobileWebPlatform() {
@@ -26,7 +25,7 @@ export default function AppLaunchModal({ platform, onDismiss }) {
   }
   const openApp = () => {
     const url = platform === 'android' ? ANDROID_STORE : IOS_STORE
-    if (!url) { setNotice('iOS 앱은 출시 준비 중이에요. 웹으로 이용해 주세요.'); return }
+    if (!url) { setNotice('앱스토어 주소를 확인할 수 없어요. 웹으로 이용해 주세요.'); return }
     remember()
     window.location.assign(url)
   }
