@@ -179,8 +179,6 @@ const menuBadgeStyle = {
 }
 
 const webOnly = !Capacitor.isNativePlatform()
-// TEMP: allow only the designated web test account to view its collection.
-const canViewCollection = !webOnly || authUser?.id === '0bf4794f-9c98-49bf-aad6-016113040688'
 const worldcupLocked = webOnly || !authUser || !trophyReady || !unlockedModes.includes('worldcup')
 const attendanceDays = key => ['horror','hk','sf'].includes(key) ? 3 : ['action','romance','comedy'].includes(key) ? 5 : 0
 const attendanceLocked = key => (webOnly && APP_ONLY_MODES.includes(key)) || attendanceDays(key) > 0 && !unlockedModes.includes(key)
@@ -400,7 +398,7 @@ async function handleModeStart(m) {
     aria-label="컬렉션"
     onClick={() => {
       trackEvent('collection_click', {userId:authUser?.id, source:'home'})
-      if (!canViewCollection) { onRequireApp?.(); return }
+      if (webOnly) { onRequireApp?.(); return }
       playSound('click')
 
       if (!authUser) {
@@ -425,7 +423,7 @@ async function handleModeStart(m) {
 
     <span style={menuBadgeStyle}>
 
-      {canViewCollection && authUser ? (posterCount || 0) : 0}
+      {!webOnly && authUser ? (posterCount || 0) : 0}
 
     </span>
 
