@@ -6,7 +6,7 @@ import { saveOnce, restorePendingWrites, pausePendingWrites, resumePendingWrites
 import NetworkOverlay from '../components/NetworkOverlay'
 import { watchNetwork, monitoredFetch, networkFailed, markNetworkFailure } from '../library/networkManager'
 import { trackEvent, analyticsId } from '../library/analytics'
-import { supabase, ENABLE_SOCIAL_LOGIN } from '../library/supabase'
+import { supabase, ENABLE_SOCIAL_LOGIN, LINK_TEST_USER, LINK_TEST_USERS, testProvider, getRestoreTestClient } from '../library/supabase'
 import FlashLetterHint from './FlashLetterHint'
 import IntroScreen from '../components/IntroScreen'
 import { MODE_SKINS } from '../components/ModeSkins'
@@ -779,6 +779,99 @@ function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
 
 
 export default function CineClue() {
+  // Local web test only; production recovery UI is not enabled yet.
+  const [sessionBlocked, setSessionBlocked] = useState(false)
+  const [recoveryBusy, setRecoveryBusy] = useState(false)
+  const recoveryLock = useRef(false)
+  const recoveryMarker = 'cineclue_blocked_recovery_test'
+  const localRecovery = () => !Capacitor.isNativePlatform() && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname)
+  const clearRecoverySnapshot = () => {
+    for (const key of ['cineclue_session','cineclue_current_session','cineclue_app_snapshot']) localStorage.removeItem(key)
+  }
+  async function recoverBlockedSession() {
+    if (recoveryLock.current || !localRecovery()) return
+    recoveryLock.current = true; setRecoveryBusy(true)
+    try {
+      const {data,error} = await supabase.auth.getUser()
+      if (error || !LINK_TEST_USERS.includes(data?.user?.id)) throw error || new Error('테스트 계정이 아닙니다.')
+      sessionStorage.setItem(recoveryMarker, data.user.id)
+      const result = await getRestoreTestClient().auth.signInWithOAuth({provider:testProvider(data.user.id),options:{redirectTo:window.location.origin+'/',skipBrowserRedirect:true,queryParams:testProvider(data.user.id)==='google'?{prompt:'select_account'}:{}}})
+      if (result.error || !result.data?.url) throw result.error || new Error('인증 URL 없음')
+      window.location.assign(result.data.url)
+    } catch(e) { sessionStorage.removeItem(recoveryMarker); alert(e.message); recoveryLock.current=false; setRecoveryBusy(false) }
+  }
+  async function startBlockedNewGame() {
+    if (recoveryLock.current || !localRecovery()) return
+    if (!window.confirm('기존 기록은 보관하고 새로운 게임을 시작할까요?')) return
+    recoveryLock.current=true; setRecoveryBusy(true)
+    try {
+      const {data,error} = await supabase.auth.getUser()
+      if (error || !LINK_TEST_USERS.includes(data?.user?.id)) throw error || new Error('테스트 계정이 아닙니다.')
+      const check = await supabase.rpc('cineclue_check_session')
+      if (check.error || check.data !== false) throw check.error || new Error('비활성 세션이 아닙니다.')
+      const result = await supabase.auth.signOut({scope:'local'})
+      if (result.error) throw result.error
+      clearRecoverySnapshot()
+      window.location.reload()
+    } catch(e) { alert(e.message); recoveryLock.current=false; setRecoveryBusy(false) }
+  }
+  useEffect(() => {
+    if (!localRecovery() || !LINK_TEST_USERS.includes(sessionStorage.getItem(recoveryMarker))) return
+    const url = new URL(window.location.href)
+    const code = url.searchParams.get('code')
+    if (!code && !url.searchParams.has('error') && !url.searchParams.has('error_code')) return
+    if (recoveryLock.current) return
+    recoveryLock.current=true; setRecoveryBusy(true); setSessionBlocked(true)
+    const targetId=sessionStorage.getItem(recoveryMarker)
+    sessionStorage.removeItem(recoveryMarker)
+    async function finish() {
+      const isolated=getRestoreTestClient()
+      let switched=false
+      try {
+        const current=await supabase.auth.getUser()
+        if (current.error || current.data?.user?.id!==targetId || !code) throw new Error('인증이 취소되었거나 계정이 변경되었습니다.')
+        const {data,error}=await isolated.auth.exchangeCodeForSession(code)
+        if (error || data?.user?.id!==targetId || data.user.is_anonymous) throw error || new Error('지정된 SNS 계정이 아닙니다.')
+        const profile=await isolated.from('characters').select('nickname,score').eq('auth_user_id',targetId).single()
+        if (profile.error) throw profile.error
+        if (!window.confirm(`기존 게임 기록\n닉네임: ${profile.data.nickname}\n점수: ${profile.data.score}점\n\n불러오시겠습니까?`)) return
+        const activation=await isolated.rpc('cineclue_activate_session')
+        if (activation.error || activation.data!==true) throw activation.error || new Error('활성 세션 등록 실패')
+        const result=await supabase.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token})
+        if (result.error) throw result.error
+        clearRecoverySnapshot(); switched=true
+      } catch(e) { alert('기록 불러오기 실패: '+e.message) }
+      finally {
+        sessionStorage.removeItem('cineclue-restore-test-auth')
+        sessionStorage.removeItem('cineclue-restore-test-auth-code-verifier')
+        for (const key of ['code','error','error_code','error_description']) url.searchParams.delete(key)
+        window.history.replaceState(null,'',url.pathname+url.search+url.hash)
+        recoveryLock.current=false; setRecoveryBusy(false)
+        if (switched) window.location.reload()
+      }
+    }
+    void finish()
+  }, [])
+  useEffect(() => {
+    if (!localRecovery()) return
+    let disposed=false, checking=false
+    async function check() {
+      if (disposed || checking || recoveryLock.current) return
+      checking=true
+      try {
+        const {data}=await supabase.auth.getSession()
+        if (!LINK_TEST_USERS.includes(data?.session?.user?.id)) return
+        const result=await supabase.rpc('cineclue_check_session')
+        if (!disposed && !result.error && result.data===false) setSessionBlocked(true)
+      } catch(e) { console.warn('Session check:',e) }
+      finally { checking=false }
+    }
+    const timer=setInterval(check,5000)
+    window.addEventListener('focus',check)
+    void check()
+    return ()=>{disposed=true;clearInterval(timer);window.removeEventListener('focus',check)}
+  }, [])
+
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android') return
     document.documentElement.classList.add('native-android')
@@ -3307,7 +3400,7 @@ useEffect(() => {
     let failed = false
     const tick = () => setIntroProgress(Math.round(++done * 100 / total))
     const profile = prepareIntroProfile().then(ok => { if (!ok) failed = true })
-      .catch(e => { failed = true; console.warn(e) }).finally(tick)
+      .catch(e => { failed = true; if (localRecovery() && /SESSION_NOT_ACTIVE|SESSION_REAUTH_REQUIRED/.test(e?.message || '')) setSessionBlocked(true); console.warn(e) }).finally(tick)
     let cursor = 0
     const worker = async () => {
       while (cursor < tasks.length) {
@@ -3331,11 +3424,11 @@ useEffect(() => {
   }
 
   useEffect(() => {
-    if (screen === 'intro' && authChecked && !isRestoring && !hasNetworkError && !introReady) {
+    if (!sessionBlocked && screen === 'intro' && authChecked && !isRestoring && !hasNetworkError && !introReady) {
       prepareIntro()
     }
     if (screen !== 'intro') setIntroReady(false)
-  }, [screen, authChecked, isRestoring, hasNetworkError, introReady])
+  }, [screen, authChecked, isRestoring, hasNetworkError, introReady, sessionBlocked])
 
   function enterCharacterScreen() {
     if (!introReady || isEnteringRef.current) return
@@ -6090,6 +6183,17 @@ useEffect(() => {
 
 
   
+
+  if (sessionBlocked) return (
+    <div role="alertdialog" aria-modal="true" aria-label="게임 기록 연결 안내" style={{position:'fixed',inset:0,zIndex:2147483647,background:'#211c18',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+      <div style={{width:'100%',maxWidth:380,background:'#f8f1e3',color:'#33271b',border:'2px solid #c6a15d',borderRadius:18,padding:24,textAlign:'center'}}>
+        <h2 style={{fontSize:19}}>다른 기기에서 게임 기록을 불러왔습니다.</h2>
+        <p style={{fontSize:14,lineHeight:1.8}}>지금까지의 게임 기록은 안전하게 보관되어 있습니다. 기존 기록을 다시 불러오거나 새로운 게임을 시작할 수 있습니다.</p>
+        <button disabled={recoveryBusy} onClick={recoverBlockedSession} style={{width:'100%',padding:14,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>기존 게임 기록 불러오기</button>
+        <button disabled={recoveryBusy} onClick={startBlockedNewGame} style={{width:'100%',padding:14,marginTop:10,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>새 게임 시작</button>
+      </div>
+    </div>
+  )
 
   return (
     <>

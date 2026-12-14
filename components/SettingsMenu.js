@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
-import { supabase, LINK_TEST_USER, LINK_TEST_MARKER, RESTORE_TEST_USER, RESTORE_TEST_MARKER, getRestoreTestClient } from '../library/supabase'
+import { supabase, LINK_TEST_USER, KAKAO_TEST_USER, LINK_TEST_USERS, testProvider, LINK_TEST_MARKER, RESTORE_TEST_USERS, RESTORE_TEST_MARKER, getRestoreTestClient } from '../library/supabase'
 import { restorePendingWrites } from '../library/pendingWrites'
 import { isReviewPlatform, openStoreReview } from '../library/reviewManager'
 import {
@@ -51,17 +51,29 @@ export default function SettingsMenu(props) {
     }
   }
 
+  // Local-only visual preview. No authentication or database writes.
+  const [recordPreview, setRecordPreview] = useState('unlinked')
+  const [recordProvider, setRecordProvider] = useState('Google')
+  const [recordDialog, setRecordDialog] = useState(false)
+  const [recordChoice, setRecordChoice] = useState(false)
+  const [localPreview, setLocalPreview] = useState(false)
+  useEffect(() => {
+    setLocalPreview(!window.Capacitor?.isNativePlatform?.() && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname))
+  }, [])
+  useEffect(() => { if (!showSettings) { setRecordDialog(false); setRecordChoice(false) } }, [showSettings])
+  const recordButton = {width:'100%', minHeight:44, padding:'10px 6px', border:'1px solid #d6bd8c', borderRadius:8, background:'#fffaf0', color:'#33271b', fontSize:12, fontWeight:700, cursor:'pointer', marginTop:8}
+
   const [linkTestUser, setLinkTestUser] = useState(null)
   const [linkTestBusy, setLinkTestBusy] = useState(false)
   const linkTestLock = useRef(false)
   useEffect(() => {
-    if (!showSettings || window.Capacitor?.isNativePlatform?.()) return
+    if (!showSettings || window.Capacitor?.isNativePlatform?.() || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return
     let active = true
     setLinkTestUser(null)
     supabase.auth.getUser().then(({ data, error }) => {
       if (!active || error) return
       const user = data?.user
-      if (user?.id === LINK_TEST_USER) {
+      if (LINK_TEST_USERS.includes(user?.id)) {
         setLinkTestUser(user)
         sessionStorage.removeItem(LINK_TEST_MARKER)
       }
@@ -70,28 +82,28 @@ export default function SettingsMenu(props) {
   }, [showSettings])
 
   async function startGoogleLinkTest() {
-    if (linkTestLock.current || window.Capacitor?.isNativePlatform?.()) return
+    if (linkTestLock.current || window.Capacitor?.isNativePlatform?.() || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return
     linkTestLock.current = true
     setLinkTestBusy(true)
     try {
       const { data, error } = await supabase.auth.getUser()
       if (error) throw error
-      if (data?.user?.id !== LINK_TEST_USER || !data.user.is_anonymous) {
+      if (!LINK_TEST_USERS.includes(data?.user?.id) || !data.user.is_anonymous) {
         throw new Error('테스트 대상 익명 계정이 아닙니다.')
       }
-      await restorePendingWrites(supabase, LINK_TEST_USER)
-      sessionStorage.setItem(LINK_TEST_MARKER, LINK_TEST_USER)
+      await restorePendingWrites(supabase, data.user.id)
+      sessionStorage.setItem(LINK_TEST_MARKER, data.user.id)
       const result = await supabase.auth.linkIdentity({
-        provider: 'google',
+        provider: testProvider(data.user.id),
         options: { redirectTo: window.location.origin + '/', skipBrowserRedirect: true,
-          queryParams: { prompt: 'select_account' } }
+          queryParams: data.user.id === KAKAO_TEST_USER ? {} : { prompt: 'select_account' } }
       })
       if (result.error) throw result.error
       if (!result.data?.url) throw new Error('인증 URL이 없습니다.')
       window.location.assign(result.data.url)
     } catch (error) {
       sessionStorage.removeItem(LINK_TEST_MARKER)
-      alert('Google 연동 테스트 실패: ' + (error?.message || String(error)))
+      alert('SNS 연동 테스트 실패: ' + (error?.message || String(error)))
       linkTestLock.current = false
       setLinkTestBusy(false)
     }
@@ -101,24 +113,25 @@ export default function SettingsMenu(props) {
   const [restoreBusy, setRestoreBusy] = useState(false)
   const restoreLock = useRef(false)
   useEffect(() => {
-    if (!showSettings || window.Capacitor?.isNativePlatform?.()) return
+    if (!showSettings || window.Capacitor?.isNativePlatform?.() || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return
     let active = true
     supabase.auth.getUser().then(({data}) => {
-      if (active) setRestoreEligible(data?.user?.id === RESTORE_TEST_USER && data.user.is_anonymous)
+      if (active) setRestoreEligible((RESTORE_TEST_USERS.includes(data?.user?.id) && data.user.is_anonymous) || (LINK_TEST_USERS.includes(data?.user?.id) && !data.user.is_anonymous))
     }).catch(console.error)
     return () => { active = false }
   }, [showSettings])
 
-  async function startRestoreTest() {
-    if (restoreLock.current || window.Capacitor?.isNativePlatform?.()) return
+  async function startRestoreTest(provider = 'google') {
+    if (restoreLock.current || window.Capacitor?.isNativePlatform?.() || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return
     restoreLock.current = true
     setRestoreBusy(true)
     try {
       const {data, error} = await supabase.auth.getUser()
-      if (error || data?.user?.id !== RESTORE_TEST_USER || !data.user.is_anonymous) throw new Error('테스트 계정이 아닙니다.')
-      await restorePendingWrites(supabase, RESTORE_TEST_USER)
-      sessionStorage.setItem(RESTORE_TEST_MARKER, RESTORE_TEST_USER)
-      const result = await getRestoreTestClient().auth.signInWithOAuth({provider:'google', options:{redirectTo:window.location.origin+'/', skipBrowserRedirect:true, queryParams:{prompt:'select_account'}}})
+      if (error || ![...RESTORE_TEST_USERS, ...LINK_TEST_USERS].includes(data?.user?.id)) throw new Error('테스트 계정이 아닙니다.')
+      if (RESTORE_TEST_USERS.includes(data.user.id)) await restorePendingWrites(supabase, data.user.id)
+      sessionStorage.setItem(RESTORE_TEST_MARKER, data.user.id)
+      sessionStorage.setItem(RESTORE_TEST_MARKER + '_provider', provider)
+      const result = await getRestoreTestClient().auth.signInWithOAuth({provider, options:{redirectTo:window.location.origin+'/', skipBrowserRedirect:true, queryParams:provider === 'google' ? {prompt:'select_account'} : {}}})
       if (result.error || !result.data?.url) throw result.error || new Error('인증 URL 없음')
       window.location.assign(result.data.url)
     } catch (e) {
@@ -130,27 +143,32 @@ export default function SettingsMenu(props) {
   }
 
   useEffect(() => {
-    if (window.Capacitor?.isNativePlatform?.() || restoreLock.current || sessionStorage.getItem(RESTORE_TEST_MARKER) !== RESTORE_TEST_USER) return
+    if (window.Capacitor?.isNativePlatform?.() || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname) || restoreLock.current || ![...RESTORE_TEST_USERS, ...LINK_TEST_USERS].includes(sessionStorage.getItem(RESTORE_TEST_MARKER))) return
     const params = new URLSearchParams(window.location.search)
     const code = params.get('code')
     if (!code && !params.has('error') && !params.has('error_code')) return
     restoreLock.current = true
     setRestoreBusy(true)
+    const sourceId = sessionStorage.getItem(RESTORE_TEST_MARKER)
+    const targetId = sessionStorage.getItem(RESTORE_TEST_MARKER + '_provider') === 'kakao' ? KAKAO_TEST_USER : LINK_TEST_USER
+    sessionStorage.removeItem(RESTORE_TEST_MARKER + '_provider')
     sessionStorage.removeItem(RESTORE_TEST_MARKER)
     async function finish() {
       const isolated = getRestoreTestClient()
       let switched = false
       try {
         const {data: current} = await supabase.auth.getUser()
-        if (current?.user?.id !== RESTORE_TEST_USER) throw new Error('현재 계정이 변경되었습니다.')
+        if (current?.user?.id !== sourceId) throw new Error('현재 계정이 변경되었습니다.')
         if (!code) throw new Error('인증이 취소되었거나 실패했습니다.')
         const {data, error} = await isolated.auth.exchangeCodeForSession(code)
         if (error) throw error
-        if (data?.user?.id !== LINK_TEST_USER || data.user.is_anonymous) throw new Error('지정된 Google 테스트 계정이 아닙니다.')
+        if (data?.user?.id !== targetId || data.user.is_anonymous) throw new Error('지정된 SNS 테스트 계정이 아닙니다.')
         const profile = await isolated.from('characters').select('nickname,score').eq('auth_user_id',data.user.id).single()
         if (profile.error) throw profile.error
         if (!window.confirm(`기존 게임 기록\n닉네임: ${profile.data.nickname}\n점수: ${profile.data.score}점\n\n불러오시겠습니까?`)) return
-        await restorePendingWrites(supabase, RESTORE_TEST_USER)
+        if (RESTORE_TEST_USERS.includes(current.user.id)) await restorePendingWrites(supabase, current.user.id)
+        const activation = await isolated.rpc('cineclue_activate_session')
+        if (activation.error || activation.data !== true) throw activation.error || new Error('활성 세션 등록 실패')
         const result = await supabase.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token})
         if (result.error) throw result.error
         switched = true
@@ -725,28 +743,65 @@ export default function SettingsMenu(props) {
                     </button>
                   )}
 
-                  {linkTestUser?.id === LINK_TEST_USER && (
+                  {localPreview && !restoreEligible && !linkTestUser && (
+                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:14,marginTop:16}}>
+                      <div style={{fontSize:16,fontWeight:800,color:'#33271b'}}>게임 기록 보관</div>
+                      <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>기기를 바꾸거나 앱을 다시 설치해도 지금까지의 게임 기록을 이어갈 수 있습니다.</p>
+                      {recordPreview === 'linked' ? (
+                        <div style={{padding:12,border:'1px solid #b9c9a8',borderRadius:8,background:'#f0f5e8',fontSize:12,lineHeight:1.8,color:'#355b38'}}>
+                          <strong>✓ 계정 연동 완료</strong><br/>{recordProvider} 계정<br/>게임 기록이 안전하게 보관되고 있습니다.
+                        </div>
+                      ) : <>
+                        {['Google','카카오'].map(provider => <button key={provider} style={{...recordButton,background:provider==='카카오'?'#fee500':'#fff',borderColor:provider==='카카오'?'#e6cf00':'#d6bd8c'}} onClick={()=>{setRecordProvider(provider);setRecordPreview('linked')}}>{provider === 'Google' ? <span style={{color:'#4285f4',marginRight:8}}>G</span> : <span style={{marginRight:8}}>●</span>}{provider} 계정 연동</button>)}
+                        <button style={{...recordButton,background:'transparent'}} onClick={()=>setRecordChoice(true)}>기존 게임 기록 불러오기</button>
+                      </>}
+                      {recordPreview === 'linked' && (
+                        <button style={{...recordButton,background:'transparent',marginTop:10}} onClick={()=>{setRecordPreview('unlinked');setRecordChoice(false);setRecordDialog(false)}}>계정 연동 해제</button>
+                      )}
+                    </div>
+                  )}
+                  {localPreview && recordChoice && <div role="dialog" aria-modal="true" aria-label="기록 불러오기" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}>
+                    <div style={{width:'calc(100% - 40px)',maxWidth:340,boxSizing:'border-box',background:'#f8f1e3',border:'2px solid #c6a15d',borderRadius:16,padding:20,color:'#33271b'}}>
+                      <strong>기존 게임 기록 불러오기</strong><p style={{fontSize:12,lineHeight:1.7}}>기록을 보관했던 계정을 선택해 주세요.</p>
+                      {['Google','카카오'].map(provider=><button key={provider} style={{...recordButton,background:provider==='카카오'?'#fee500':'#fff'}} onClick={()=>{setRecordProvider(provider);setRecordChoice(false);setRecordDialog(true)}}>{provider} 계정으로 불러오기</button>)}
+                      <button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button>
+                    </div>
+                  </div>}
+                  {localPreview && recordDialog && <div role="dialog" aria-modal="true" aria-label="기존 게임 기록 확인" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}>
+                    <div style={{width:'calc(100% - 40px)',maxWidth:340,maxHeight:'85dvh',overflowY:'auto',boxSizing:'border-box',background:'#f8f1e3',border:'2px solid #c6a15d',borderRadius:16,padding:20,color:'#33271b'}}>
+                      <strong style={{fontSize:17}}>기존 게임 기록을 발견했습니다.</strong>
+                      <p style={{fontSize:11,color:'#685b49'}}>미리보기용 예시 데이터</p>
+                      <div style={{background:'#fffaf0',border:'1px solid #d6bd8c',borderRadius:8,padding:'4px 12px'}}>{[['닉네임','영맨'],['누적 점수','12,500점'],['수집 포스터','125장'],['플레이 시간','8시간 32분'],['선호 장르','SF'],['연동 계정',recordProvider]].map(([label,value])=><div key={label} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'9px 0',borderBottom:'1px solid #eee3cf',fontSize:12}}><span>{label}</span><strong>{value}</strong></div>)}</div>
+                      <p style={{fontSize:12,lineHeight:1.7,color:'#963838'}}>기존 기록을 불러오면 해당 계정으로 전환됩니다. 현재 기록과 합산되지 않습니다.</p>
+                      <div style={{display:'flex',gap:8}}><button style={recordButton} onClick={()=>setRecordDialog(false)}>취소</button><button style={{...recordButton,background:'#a77920',color:'#fff'}} onClick={()=>{setRecordDialog(false);setRecordPreview('linked')}}>기록 불러오기</button></div>
+                    </div>
+                  </div>}
+                  {<>
+                  {LINK_TEST_USERS.includes(linkTestUser?.id) && (
                     <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
                       <p style={{fontSize:12,color:'#685b49'}}>임시 테스트 · 기존 유저 ID 유지 확인</p>
                       {linkTestUser.is_anonymous ? (
                         <button disabled={linkTestBusy} onClick={startGoogleLinkTest} style={{width:'100%',padding:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>
-                          {linkTestBusy ? '저장 및 인증 준비 중…' : 'Google 연동 테스트'}
+                          {linkTestBusy ? '저장 및 인증 준비 중…' : (linkTestUser.id === KAKAO_TEST_USER ? '카카오 연동 테스트' : 'Google 연동 테스트')}
                         </button>
-                      ) : <p style={{fontSize:12,fontWeight:700,color:'#28723b'}}>SNS 연동 완료 · 유저 ID 유지 확인</p>}
+                      ) : <><p style={{fontSize:12,fontWeight:700,color:'#28723b'}}>SNS 연동 완료 · 유저 ID 유지 확인</p><button style={recordButton} onClick={async()=>{const r=await supabase.rpc('cineclue_check_session');alert(r.error?r.error.message:r.data===true?'활성 세션':'비활성 세션')}}>현재 세션 확인</button></> }
                     </div>
                   )}
 
                   {restoreEligible && (
                     <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
-                      <button disabled={restoreBusy} onClick={startRestoreTest} style={{width:'100%',padding:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>{restoreBusy?'인증 처리 중…':'게임 기록 불러오기 테스트'}</button>
+                      <button disabled={restoreBusy} onClick={()=>startRestoreTest('google')} style={{width:'100%',padding:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>{restoreBusy?'인증 처리 중…':'Google 기록 불러오기 테스트'}</button>
+                      <button disabled={restoreBusy} onClick={()=>startRestoreTest('kakao')} style={recordButton}>카카오 기록 불러오기 테스트</button>
                     </div>
                   )}
+                  </>}
                   {resetRecords && <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
-                    <div style={{fontSize:'1rem',fontWeight:800,color:'#33271b',marginBottom:12}}>계정 삭제 및 초기화</div>
-                    <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>수집한 포스터, 점수, 트로피, 닉네임, 생명 등 모든 게임 기록과 계정 정보가 삭제됩니다.</p>
-                    <p style={{fontSize:11,fontWeight:700,lineHeight:1.6,color:'#D32F2F',margin:'6px 0 14px'}}>⚠️ 삭제된 정보는 복구할 수 없습니다.</p>
-                    {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 계정과 모든 게임 기록을 삭제할까요?</p>}
-                    <button disabled={resetBusy || linkTestBusy || restoreBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'계정 삭제'}</button>
+                    <div style={{fontSize:'1rem',fontWeight:800,color:'#33271b',marginBottom:12}}>게임 기록 삭제</div>
+                    <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>수집한 영화 포스터, 점수, 트로피, 미션, 캐릭터 등 지금까지의 모든 게임 기록을 삭제하고 처음부터 시작합니다.</p>
+                    <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>SNS 계정이 연동되어 있다면 연동이 해제됩니다.</p>
+                    <p style={{fontSize:11,fontWeight:700,lineHeight:1.6,color:'#D32F2F',margin:'6px 0 14px'}}>⚠️ 삭제된 기록은 다시 복구할 수 없습니다.</p>
+                    {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 모든 게임 기록을 삭제하고 처음부터 시작할까요?</p>}
+                    <button disabled={resetBusy || linkTestBusy || restoreBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'모든 기록 삭제'}</button>
                     {resetConfirm && <button disabled={resetBusy} onClick={()=>setResetConfirm(false)} style={{width:'100%',padding:8,marginTop:6}}>취소</button>}
                   </div>}
 

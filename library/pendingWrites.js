@@ -31,12 +31,26 @@ function serialize(id, fn) {
   task.then(cleanup, cleanup)
   return task
 }
-async function send(supabase, id, args) {
+function sessionId(session) {
+  const part = session?.access_token?.split('.')[1]
+  if (!part) throw new Error('SESSION_ID_MISSING')
+  const base = part.replace(/-/g, '+').replace(/_/g, '/')
+  const sid = JSON.parse(atob(base.padEnd(Math.ceil(base.length / 4) * 4, '='))).session_id
+  if (!sid) throw new Error('SESSION_ID_MISSING')
+  return sid
+}
+async function currentSession(supabase, id) {
+  const {data, error} = await supabase.auth.getSession()
+  if (error) throw error
+  if (data?.session?.user?.id !== id) throw new Error('Account changed; pending write retained')
+  return data.session
+}
+async function send(supabase, id, row, sid) {
+  const { session_id: boundSession, ...args } = row
+  if (boundSession !== sid) throw new Error('SESSION_NOT_ACTIVE')
   for (;;) {
     assertActive(id)
-    const {data, error} = await supabase.auth.getSession()
-    if (error) throw error
-    if (data?.session?.user?.id !== id) throw new Error('Account changed; pending write retained')
+    if (sessionId(await currentSession(supabase, id)) !== sid) throw new Error('SESSION_NOT_ACTIVE')
     assertActive(id)
     const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),8000)
     controllers.set(id, controller)
@@ -46,32 +60,57 @@ async function send(supabase, id, args) {
     finally { clearTimeout(timer); controllers.delete(id) }
     assertActive(id)
     if (!result.error) return result.data
+    if (/SESSION_NOT_ACTIVE|SESSION_REAUTH_REQUIRED/i.test(result.error.message || '')) throw result.error
     if (![0,408,429,500,502,503,504].includes(result.status)) throw result.error
     markNetworkFailure(); await sleep(2000)
   }
 }
-async function drain(supabase,id,target) {
-  let response
+// Keep old-session and unverified legacy rows on disk, but never replay them into a new session.
+async function prepare(supabase, id) {
+  const session = await currentSession(supabase, id)
+  const sid = sessionId(session)
+  const check = await supabase.rpc('cineclue_check_session')
+  if (check.error) throw check.error
+  if (check.data !== true) throw new Error('SESSION_NOT_ACTIVE')
+  if (sessionId(await currentSession(supabase, id)) !== sid) throw new Error('SESSION_NOT_ACTIVE')
+  const rows = read(id)
+  if (rows.some(row => !row.session_id)) {
+    const legacy = await supabase.rpc('cineclue_legacy_queue_allowed')
+    if (legacy.error) throw legacy.error
+    if (sessionId(await currentSession(supabase, id)) !== sid) throw new Error('SESSION_NOT_ACTIVE')
+    if (legacy.data === true) write(id, read(id).map(row => row.session_id ? row : {...row, session_id:sid}))
+    else console.warn('Legacy pending writes retained; session ownership cannot be verified')
+  }
+  return sid
+}
+async function drain(supabase,id,target,sid) {
   for (;;) {
     assertActive(id)
-    const args = read(id)[0]
-    if (!args) return response
-    const data = await send(supabase,id,args)
-    write(id,read(id).filter(x=>x.p_request_id!==args.p_request_id))
-    if (args.p_request_id===target) return data
+    const row = read(id).find(x => x.session_id === sid)
+    if (!row) return
+    const data = await send(supabase,id,row,sid)
+    write(id,read(id).filter(x=>x.p_request_id!==row.p_request_id))
+    if (row.p_request_id===target) return data
   }
 }
 export function restorePendingWrites(supabase,userId) {
   const id=String(userId)
   if (paused.has(id)) return Promise.reject(new Error('Account deletion in progress'))
-  const last = read(id).at(-1)?.p_request_id
-  return last ? serialize(id,()=>drain(supabase,id,last)) : Promise.resolve()
+  return serialize(id,async()=>{
+    const sid=await prepare(supabase,id)
+    const last=read(id).filter(x=>x.session_id===sid).at(-1)?.p_request_id
+    if (last) return drain(supabase,id,last,sid)
+  })
 }
-export function saveOnce(supabase,userId,operation,payload) {
+export async function saveOnce(supabase,userId,operation,payload) {
   const id=String(userId), requestId=uuid()
-  if (paused.has(id)) return Promise.reject(new Error('Account deletion in progress'))
-  const args={p_request_id:requestId,p_operation:operation,p_payload:JSON.parse(JSON.stringify(payload))}
-  // Persist synchronously before the first network attempt. Never silently discard a failed write.
-  try { write(id,[...read(id),args]) } catch(error) { return Promise.reject(error) }
-  return serialize(id,()=>drain(supabase,id,requestId))
+  assertActive(id)
+  const sid=sessionId(await currentSession(supabase,id))
+  assertActive(id)
+  const args={p_request_id:requestId,p_operation:operation,p_payload:JSON.parse(JSON.stringify(payload)),session_id:sid}
+  write(id,[...read(id),args])
+  return serialize(id,async()=>{
+    if (await prepare(supabase,id)!==sid) throw new Error('SESSION_NOT_ACTIVE')
+    return drain(supabase,id,requestId,sid)
+  })
 }
