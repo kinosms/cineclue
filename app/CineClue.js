@@ -1,5 +1,6 @@
 'use client'
 import { App } from '@capacitor/app'
+import { useNativeRecordBackup } from '../library/nativeRecordBackup'
 import { Browser } from '@capacitor/browser'
 import { useState, useEffect, useRef } from 'react'
 import { saveOnce, restorePendingWrites, pausePendingWrites, resumePendingWrites, discardPendingWrites } from '../library/pendingWrites'
@@ -779,6 +780,7 @@ function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
 
 
 export default function CineClue() {
+  const nativeRecord = useNativeRecordBackup()
   // Local web test only; production recovery UI is not enabled yet.
   const [sessionBlocked, setSessionBlocked] = useState(false)
   const [recoveryBusy, setRecoveryBusy] = useState(false)
@@ -801,12 +803,12 @@ export default function CineClue() {
     } catch(e) { sessionStorage.removeItem(recoveryMarker); alert(e.message); recoveryLock.current=false; setRecoveryBusy(false) }
   }
   async function startBlockedNewGame() {
-    if (recoveryLock.current || !localRecovery()) return
+    if (recoveryLock.current || (!localRecovery() && !Capacitor.isNativePlatform())) return
     if (!window.confirm('기존 기록은 보관하고 새로운 게임을 시작할까요?')) return
     recoveryLock.current=true; setRecoveryBusy(true)
     try {
       const {data,error} = await supabase.auth.getUser()
-      if (error || !LINK_TEST_USERS.includes(data?.user?.id)) throw error || new Error('테스트 계정이 아닙니다.')
+      if (error || (!data?.user || (!Capacitor.isNativePlatform() && !LINK_TEST_USERS.includes(data.user.id)))) throw error || new Error('테스트 계정이 아닙니다.')
       const check = await supabase.rpc('cineclue_check_session')
       if (check.error || check.data !== false) throw check.error || new Error('비활성 세션이 아닙니다.')
       const result = await supabase.auth.signOut({scope:'local'})
@@ -853,14 +855,14 @@ export default function CineClue() {
     void finish()
   }, [])
   useEffect(() => {
-    if (!localRecovery()) return
+    if (!localRecovery() && !Capacitor.isNativePlatform()) return
     let disposed=false, checking=false
     async function check() {
       if (disposed || checking || recoveryLock.current) return
       checking=true
       try {
         const {data}=await supabase.auth.getSession()
-        if (!LINK_TEST_USERS.includes(data?.session?.user?.id)) return
+        if (!data?.session?.user || (!Capacitor.isNativePlatform() && !LINK_TEST_USERS.includes(data.session.user.id))) return
         const result=await supabase.rpc('cineclue_check_session')
         if (!disposed && !result.error && result.data===false) setSessionBlocked(true)
       } catch(e) { console.warn('Session check:',e) }
@@ -3400,7 +3402,7 @@ useEffect(() => {
     let failed = false
     const tick = () => setIntroProgress(Math.round(++done * 100 / total))
     const profile = prepareIntroProfile().then(ok => { if (!ok) failed = true })
-      .catch(e => { failed = true; if (localRecovery() && /SESSION_NOT_ACTIVE|SESSION_REAUTH_REQUIRED/.test(e?.message || '')) setSessionBlocked(true); console.warn(e) }).finally(tick)
+      .catch(e => { failed = true; if ((localRecovery() || Capacitor.isNativePlatform()) && /SESSION_NOT_ACTIVE|SESSION_REAUTH_REQUIRED/.test(e?.message || '')) setSessionBlocked(true); console.warn(e) }).finally(tick)
     let cursor = 0
     const worker = async () => {
       while (cursor < tasks.length) {
@@ -6189,8 +6191,8 @@ useEffect(() => {
       <div style={{width:'100%',maxWidth:380,background:'#f8f1e3',color:'#33271b',border:'2px solid #c6a15d',borderRadius:18,padding:24,textAlign:'center'}}>
         <h2 style={{fontSize:19}}>다른 기기에서 게임 기록을 불러왔습니다.</h2>
         <p style={{fontSize:14,lineHeight:1.8}}>지금까지의 게임 기록은 안전하게 보관되어 있습니다. 기존 기록을 다시 불러오거나 새로운 게임을 시작할 수 있습니다.</p>
-        <button disabled={recoveryBusy} onClick={recoverBlockedSession} style={{width:'100%',padding:14,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>기존 게임 기록 불러오기</button>
-        <button disabled={recoveryBusy} onClick={startBlockedNewGame} style={{width:'100%',padding:14,marginTop:10,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>새 게임 시작</button>
+        {Capacitor.isNativePlatform() ? ['google','kakao'].map(provider => <button key={provider} disabled={nativeRecord.busy || recoveryBusy} onClick={()=>nativeRecord.start('recover',provider)} style={{width:'100%',padding:14,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>{provider === 'google' ? 'Google' : '카카오'} 기록 불러오기</button>) : <button disabled={recoveryBusy} onClick={recoverBlockedSession} style={{width:'100%',padding:14,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>기존 게임 기록 불러오기</button>}
+        <button disabled={recoveryBusy || nativeRecord.busy} onClick={startBlockedNewGame} style={{width:'100%',padding:14,marginTop:10,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>새 게임 시작</button>
       </div>
     </div>
   )
@@ -6414,6 +6416,7 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          nativeRecord={nativeRecord}
           onRequireApp={requireMobileApp}
           onOpenVideoShop={() => irisSwitch(() => setScreen('videoShop'))}
           appLaunchBlocked={Boolean(launchPlatform) && screen === 'grade'}

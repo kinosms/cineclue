@@ -323,7 +323,7 @@ export default function SettingsMenu(props) {
             }}>
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px',borderBottom:'1px solid #d9c7a4',flexShrink:0}}>
                 <strong style={{color:'#33271b'}}>설정</strong>
-                <button aria-label="닫기" disabled={resetBusy || linkTestBusy || restoreBusy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
+                <button aria-label="닫기" disabled={resetBusy || linkTestBusy || restoreBusy || props.nativeRecord?.busy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
                 style={{
                   display: 'flex',
 
@@ -359,7 +359,7 @@ export default function SettingsMenu(props) {
               <div style={{display:'flex',flex:1,minHeight:0}}>
                 <nav style={{width:'30%',flexShrink:0,background:'#332b24',padding:'8px 5px',boxSizing:'border-box',overflowY:'auto'}}>
                   {['설정', ...Array.from(new Set([...(menuItems || []).filter(item => !['설정','프로필','로그인','로그아웃'].includes(item)).map(item => item === '이메일' ? '고객지원' : item), '서비스 이용약관']))].map(item => (
-                    <button key={item} disabled={resetBusy || linkTestBusy || restoreBusy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {
+                    <button key={item} disabled={resetBusy || linkTestBusy || restoreBusy || props.nativeRecord?.busy} aria-current={settingsPage === item ? 'page' : undefined} onClick={() => {
 
   playSound('click')
 
@@ -743,6 +743,16 @@ export default function SettingsMenu(props) {
                     </button>
                   )}
 
+                  {window.Capacitor?.isNativePlatform?.() && props.nativeRecord && (
+                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:14,marginTop:16}}>
+                      <div style={{fontSize:16,fontWeight:800,color:'#33271b'}}>게임 기록 보관</div>
+                      <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>기기를 바꾸거나 앱을 다시 설치해도 지금까지의 게임 기록을 이어갈 수 있습니다.</p>
+                      {!props.authUser ? <p>계정 확인 중…</p> : props.authUser.is_anonymous ? ['google','kakao'].map(provider => <button key={provider} disabled={props.nativeRecord.busy || resetBusy} style={{...recordButton,background:provider==='kakao'?'#fee500':'#fff'}} onClick={()=>props.nativeRecord.start('link',provider)}>{provider==='google'?'Google':'카카오'} 계정 연동</button>) : <p style={{color:'#355b38',fontWeight:700}}>✓ 계정 연동 완료</p>}
+                      {props.authUser && <button disabled={props.nativeRecord.busy || resetBusy} style={recordButton} onClick={()=>setRecordChoice(true)}>기존 게임 기록 불러오기</button>}
+                      {recordChoice && <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{width:'calc(100% - 40px)',maxWidth:340,background:'#f8f1e3',padding:20,borderRadius:16}}><strong>기존 게임 기록 불러오기</strong>{['google','kakao'].map(provider=><button key={provider} disabled={props.nativeRecord.busy} style={recordButton} onClick={()=>{setRecordChoice(false);props.nativeRecord.start('restore',provider)}}>{provider==='google'?'Google':'카카오'} 계정으로 불러오기</button>)}<button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button></div></div>}
+                      {props.nativeRecord.busy && <p>인증 처리 중…</p>}
+                    </div>
+                  )}
                   {localPreview && !restoreEligible && !linkTestUser && (
                     <div style={{borderTop:'1px solid #d9c7a4',paddingTop:14,marginTop:16}}>
                       <div style={{fontSize:16,fontWeight:800,color:'#33271b'}}>게임 기록 보관</div>
@@ -801,7 +811,7 @@ export default function SettingsMenu(props) {
                     <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>SNS 계정이 연동되어 있다면 연동이 해제됩니다.</p>
                     <p style={{fontSize:11,fontWeight:700,lineHeight:1.6,color:'#D32F2F',margin:'6px 0 14px'}}>⚠️ 삭제된 기록은 다시 복구할 수 없습니다.</p>
                     {resetConfirm && <p style={{fontSize:13,fontWeight:700}}>정말 모든 게임 기록을 삭제하고 처음부터 시작할까요?</p>}
-                    <button disabled={resetBusy || linkTestBusy || restoreBusy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'모든 기록 삭제'}</button>
+                    <button disabled={resetBusy || linkTestBusy || restoreBusy || props.nativeRecord?.busy} onClick={async()=>{if(!resetConfirm){setResetConfirm(true);return} await resetRecords()}} style={{width:'100%',padding:10,border:0,borderRadius:8,background:'#963838',color:'#fff',fontWeight:700,opacity:resetBusy ? .45 : 1}}>{resetBusy?'삭제 중…':resetConfirm?'삭제 확정':'모든 기록 삭제'}</button>
                     {resetConfirm && <button disabled={resetBusy} onClick={()=>setResetConfirm(false)} style={{width:'100%',padding:8,marginTop:6}}>취소</button>}
                   </div>}
 

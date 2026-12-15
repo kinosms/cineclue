@@ -55,3 +55,15 @@ export function getRestoreTestClient() {
   })
   return restoreClient
 }
+
+// Separate PKCE storage: a restore preview must never replace the current game session.
+export const NATIVE_RESTORE_STORAGE = 'cineclue-native-restore-auth'
+let nativeRestoreClient
+export function getNativeRestoreClient() {
+  if (!nativeRestoreClient) nativeRestoreClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: { fetch: monitoredFetch },
+    auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true,
+      autoRefreshToken: false, storage: window.localStorage, storageKey: NATIVE_RESTORE_STORAGE }
+  })
+  return nativeRestoreClient
+}

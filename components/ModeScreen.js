@@ -497,6 +497,8 @@ async function handleModeStart(m) {
 
   {/* 설정 */}
   <SettingsMenu
+    nativeRecord={props.nativeRecord}
+    authUser={authUser}
     onOpenDeveloper={onOpenDeveloper}
     resetRecords={resetRecords}
     resetBusy={resetBusy}
