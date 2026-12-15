@@ -1779,7 +1779,7 @@ function restoreAppSnapshot(options = {}) {
   const [trophyRetry, setTrophyRetry] = useState(0)
   useEffect(() => {
     const userId = authUser?.id
-    if (!Capacitor.isNativePlatform() || !userId || screen !== 'grade') return
+    if (!Capacitor.isNativePlatform() || !userId || !['intro', 'grade'].includes(screen)) return
     let active = true
     const controller = new AbortController()
     setTrophyData(prev => prev.userId === userId && prev.status === 'ready' ? prev : { userId, rows: [], status: 'loading' })
@@ -5807,14 +5807,14 @@ useEffect(() => {
         const prevLives = user?.lives ?? 20
         // 🔥 20 미만일 때만 예약
         if (prevLives < 20) {
-          setPendingLifeDelta(5)
+          setPendingLifeDelta(1)
         }
         setUsers(prev => {
           const updated = prev.map(u => {
             if (u.charId === selChar) {
               return {
                 ...u,
-                lives: Math.min((u.lives ?? 20) + 5, 20)
+                lives: Math.min((u.lives ?? 20) + 1, 20)
               }
             }
             return u
@@ -5825,7 +5825,7 @@ useEffect(() => {
           return updated
         })
         const nextLivesForDb = Math.min(
-          (prevLives ?? 20) + 5,
+          (prevLives ?? 20) + 1,
           20
         )
         if (authUser) {

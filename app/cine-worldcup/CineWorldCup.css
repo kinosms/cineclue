@@ -109,7 +109,7 @@
 .cw-playing .cw-vs,.cw-playing .cw-timeout {top:calc((100cqw - 12px)*.375)}
 .cw-playing .cw-movie strong {min-height:0;margin:0}
 .cw-playing .cw-movie small {margin:0;line-height:1.2}
-.cw-playing .cw-movie {gap:4px}
+.cw-playing .cw-movie {gap:4px;will-change:transform,opacity}
 .cw-playing .cw-clock {position:relative;z-index:0;transition:opacity .15s;gap:8px}
 .cw-state-left-win .cw-clock,.cw-state-right-win .cw-clock,.cw-state-waiting .cw-clock,.cw-state-intro .cw-clock {opacity:0}
 .cw-close {font-size:28px;line-height:1;text-decoration:none}
@@ -126,6 +126,10 @@
 .cw-rank small {font-size:10px;line-height:1.2;overflow-wrap:anywhere}
 .cw-result-poster {position:relative;width:100%;aspect-ratio:2/3;overflow:hidden;border-radius:5px;box-sizing:border-box;background:#292630}
 .cw-result-poster img {width:100%;height:100%;object-fit:contain;display:block}
+.cw-rank-1 .cw-result-poster img,
+.cw-rank-2 .cw-result-poster img,
+.cw-rank-3 .cw-result-poster img {object-fit:cover;object-position:center}
+
 .cw-rank-1 .cw-result-poster {border:2px solid #e6bb52}
 .cw-rank-2 .cw-result-poster {border:2px solid #c5cbd4}
 .cw-rank-3 .cw-result-poster {border:2px solid #bd8158}
@@ -174,7 +178,7 @@
 .cw-spinner>.cw-spinner-wall {display:flex;flex-direction:column;justify-content:center;gap:0;width:100%;height:100%;animation:none;--lane-height:25dvh}
 .cw-spinner .cw-spinner-lane {display:flex;align-items:center;flex:none;width:max-content;height:var(--lane-height);animation:cw-wall-sweep 2.2s cubic-bezier(.55,.05,.95,.65) 1 both;animation-delay:calc(var(--lane)*-90ms);will-change:transform}
 .cw-spinner .cw-spinner-lane img {flex:none;width:calc(var(--lane-height)*.72);height:calc(var(--lane-height)*1.08);margin-right:calc(var(--lane-height)*-.108);object-fit:cover;border-radius:5px;box-shadow:0 0 8px #0008}
-@keyframes cw-wall-sweep {from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+@keyframes cw-wall-sweep {from{transform:translateX(100vw)}to{transform:translateX(calc(-100% - 32px))}}
 @media(prefers-reduced-motion:reduce){.cw-ceremony .cw-rank,.cw-ceremony .cw-result-actions,.cw-spinner .cw-spinner-lane{animation:none!important}}
 
 /* Bottom-up awards: all rows reserve their final layout space. */
@@ -551,7 +555,7 @@
 
 /* Match posters only: equal width and height, vertical center crop. */
 .cw-playing .cw-match .cw-poster { aspect-ratio: var(--cw-pair-ratio, 0.6666667); }
-.cw-playing .cw-match .cw-poster img { width:100%; height:auto; min-height:100%; object-fit:cover; position:absolute; top:50%; left:0; transform:translateY(-50%); }
+.cw-playing .cw-match .cw-poster img { width:100%; height:100%; object-fit:cover; object-position:center; }
 .cw-playing .cw-match .cw-poster { position:relative; }
 .cw-playing .cw-match .cw-vs,.cw-playing .cw-match .cw-timeout { top:calc((100cqw - 12px) / 4 / var(--cw-pair-ratio, 0.6666667)); }
 
