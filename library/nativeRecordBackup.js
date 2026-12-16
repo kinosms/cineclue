@@ -7,7 +7,7 @@ import { restorePendingWrites } from './pendingWrites'
 
 const MARKER = 'cineclue_native_record_pending'
 const REDIRECT = 'com.cineclue.app://auth'
-const providers = ['google', 'kakao']
+const providers = ['google']
 function clearIsolated() {
   localStorage.removeItem(NATIVE_RESTORE_STORAGE)
   localStorage.removeItem(NATIVE_RESTORE_STORAGE + '-code-verifier')
@@ -17,6 +17,22 @@ function clearSnapshot() {
 }
 export function useNativeRecordBackup() {
   const [busy, setBusy] = useState(false)
+  const [dialog, setDialog] = useState(null)
+  const dialogResolver = useRef(null)
+
+  function askDialog(options) {
+    return new Promise(resolve => {
+      dialogResolver.current = resolve
+      setDialog(options)
+    })
+  }
+
+  function resolveDialog(value) {
+    const resolve = dialogResolver.current
+    dialogResolver.current = null
+    setDialog(null)
+    resolve?.(value)
+  }
   const lock = useRef(false)
   const handling = useRef(false)
   const cancelTimer = useRef(null)
@@ -28,6 +44,43 @@ export function useNativeRecordBackup() {
     handling.current = false
     setBusy(false)
   }
+  async function reauthenticate() {
+    if (!Capacitor.isNativePlatform() || lock.current) return
+    lock.current = true
+    setBusy(true)
+
+    try {
+      const owner = localStorage.getItem('cineclue_auth_owner')
+      if (!owner) throw new Error('기존 계정을 확인할 수 없습니다.')
+
+      clearIsolated()
+      localStorage.setItem(MARKER, JSON.stringify({
+        kind:'reauth',
+        provider:'google',
+        sourceId:owner,
+        started:Date.now()
+      }))
+
+      const result = await getNativeRestoreClient().auth.signInWithOAuth({
+        provider:'google',
+        options:{
+          redirectTo:REDIRECT,
+          skipBrowserRedirect:true,
+          queryParams:{prompt:'select_account'}
+        }
+      })
+
+      if (result.error || !result.data?.url) {
+        throw result.error || new Error('인증 URL 없음')
+      }
+
+      await Browser.open({url:result.data.url})
+    } catch(e) {
+      alert('Google 인증을 시작하지 못했습니다.')
+      finish()
+    }
+  }
+
   async function start(kind, provider) {
     if (!Capacitor.isNativePlatform() || lock.current || !providers.includes(provider)) return
     lock.current = true; setBusy(true)
@@ -35,7 +88,7 @@ export function useNativeRecordBackup() {
       const {data, error} = await supabase.auth.getUser()
       if (error || !data?.user) throw error || new Error('현재 계정을 확인할 수 없습니다.')
       const user = data.user
-      if (kind === 'link' && !user.is_anonymous) throw new Error('이미 연동된 계정입니다.')
+      if (kind === 'link' && user.identities?.some(i => ['google', 'kakao'].includes(i.provider))) throw new Error('이미 연동된 계정입니다.')
       const check = await supabase.rpc('cineclue_check_session')
       if (check.error) throw check.error
       if (kind === 'link' && check.data !== true) throw new Error('비활성 세션입니다.')
@@ -48,7 +101,17 @@ export function useNativeRecordBackup() {
       const result = kind === 'link' ? await supabase.auth.linkIdentity({provider, options}) : await getNativeRestoreClient().auth.signInWithOAuth({provider, options})
       if (result.error || !result.data?.url) throw result.error || new Error('인증 URL 없음')
       await Browser.open({url:result.data.url})
-    } catch(e) { finish(); alert('게임 기록 인증 실패: '+e.message) }
+    } catch(e) {
+      try {
+        await askDialog({
+          title:'계정 연결 실패',
+          message:e.message || '다시 시도해 주세요.',
+          confirm:false
+        })
+      } finally {
+        finish()
+      }
+    }
   }
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
@@ -62,24 +125,102 @@ export function useNativeRecordBackup() {
       try {
         if (Date.now()-pending.started > 30*60*1000) throw new Error('인증 시간이 만료되었습니다.')
         const code = url.searchParams.get('code')
-        if (!code) throw new Error('인증이 취소되었거나 실패했습니다.')
+        if (!code) {
+          const params = new URLSearchParams(url.hash.slice(1))
+          const errorCode = url.searchParams.get('error_code') || params.get('error_code') || ''
+          const description = url.searchParams.get('error_description') || params.get('error_description') || ''
+
+          if (
+            pending.kind === 'link' &&
+            (
+              errorCode === 'identity_already_exists' ||
+              /identity is already linked/i.test(description)
+            )
+          ) {
+            throw new Error('이미 게임 기록이 보관된 계정입니다.\n기존 게임 기록 불러오기를 이용해 주세요.')
+          }
+
+          throw new Error('인증이 취소되었거나 실패했습니다.')
+        }
+        if (pending.kind === 'reauth') {
+          if (localStorage.getItem('cineclue_auth_owner') !== pending.sourceId) {
+            throw new Error('기존 계정 정보가 변경되었습니다.')
+          }
+
+          const isolated = getNativeRestoreClient()
+          const {data,error} = await isolated.auth.exchangeCodeForSession(code)
+
+          if (error || !data?.session || !data?.user) {
+            throw error || new Error('Google 인증 실패')
+          }
+
+          if (
+            data.user.id !== pending.sourceId ||
+            !data.user.identities?.some(i => i.provider === 'google')
+          ) {
+            throw new Error('기존에 연동했던 Google 계정을 선택해 주세요.')
+          }
+
+          const profile = await isolated.from('characters')
+            .select('nickname,score')
+            .eq('auth_user_id',pending.sourceId)
+            .single()
+
+          if (profile.error || !profile.data) {
+            throw new Error('기존 게임 기록을 확인할 수 없습니다.')
+          }
+
+          await Browser.close().catch(()=>{})
+
+          if (!window.confirm(
+            profile.data.nickname + ' / ' +
+            profile.data.score + '점의 기존 기록을 다시 연결하시겠습니까?'
+          )) return
+
+          if (localStorage.getItem('cineclue_auth_owner') !== pending.sourceId) {
+            throw new Error('기존 계정 정보가 변경되었습니다.')
+          }
+
+          const activation = await isolated.rpc('cineclue_activate_session')
+          if (activation.error || activation.data !== true) {
+            throw new Error('활성 세션 등록 실패')
+          }
+
+          const result = await supabase.auth.setSession({
+            access_token:data.session.access_token,
+            refresh_token:data.session.refresh_token
+          })
+
+          if (result.error || result.data?.user?.id !== pending.sourceId) {
+            throw new Error('기존 계정 연결 실패')
+          }
+
+          reload = true
+          return
+        }
+
         const current = await supabase.auth.getUser()
         if (current.error || current.data?.user?.id !== pending.sourceId) throw new Error('현재 계정이 변경되었습니다.')
         if (pending.kind === 'link') {
           const {data,error} = await supabase.auth.exchangeCodeForSession(code)
-          if (error || data?.user?.id !== pending.sourceId || data.user.is_anonymous) throw error || new Error('연동 계정 확인 실패')
+          if (error || data?.user?.id !== pending.sourceId || !data.user.identities?.some(i => i.provider === pending.provider)) throw error || new Error('연동 계정 확인 실패')
           const activation = await supabase.rpc('cineclue_activate_session')
           if (activation.error || activation.data !== true) throw activation.error || new Error('활성 세션 등록 실패')
           reload = true
         } else {
           const isolated = getNativeRestoreClient()
           const {data,error} = await isolated.auth.exchangeCodeForSession(code)
-          if (error || !data?.session || !data.user || data.user.is_anonymous) throw error || new Error('SNS 계정 확인 실패')
+          if (error || !data?.session || !data.user || !data.user.identities?.some(i => i.provider === pending.provider)) throw error || new Error('SNS 계정 확인 실패')
           if (pending.kind === 'recover' && data.user.id !== pending.sourceId) throw new Error('기존에 연동한 계정을 선택해 주세요.')
           const profile = await isolated.from('characters').select('nickname,score').eq('auth_user_id',data.user.id).single()
           if (profile.error || !profile.data) throw new Error('불러올 게임 기록이 없습니다.')
           await Browser.close().catch(()=>{})
-          if (!window.confirm(`기존 게임 기록\n닉네임: ${profile.data.nickname}\n점수: ${profile.data.score}점\n\n현재 기록과 합산되지 않습니다. 불러오시겠습니까?`)) return
+          if (!await askDialog({
+            title:'기존 게임 기록',
+            profile:profile.data,
+            message:'이 기록을 불러오시겠습니까?\n현재 기록과 합산되지 않습니다.',
+            confirm:true
+          })) return
           const source = await supabase.auth.getUser()
           if (source.error || source.data?.user?.id !== pending.sourceId) throw new Error('현재 계정이 변경되었습니다.')
           if (pending.kind !== 'recover') await restorePendingWrites(supabase, pending.sourceId)
@@ -87,9 +228,26 @@ export function useNativeRecordBackup() {
           if (activation.error || activation.data !== true) throw activation.error || new Error('활성 세션 등록 실패')
           const result = await supabase.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token})
           if (result.error) throw result.error
+
+          if (result.data?.user?.id !== data.user.id) {
+            throw new Error('복원 계정 확인 실패')
+          }
+
+          localStorage.setItem('cineclue_auth_owner', data.user.id)
           reload = true
         }
-      } catch(e) { alert('게임 기록 인증 실패: '+e.message) }
+      } catch(e) {
+        await Browser.close().catch(()=>{})
+        if (pending.kind === 'reauth') {
+          alert(e.message || 'Google 재인증 실패')
+          return
+        }
+        await askDialog({
+          title:'계정 연결 실패',
+          message:e.message || '다시 시도해 주세요.',
+          confirm:false
+        })
+      }
       finally {
         await Browser.close().catch(()=>{})
         finish()
@@ -111,5 +269,111 @@ export function useNativeRecordBackup() {
     setup().catch(console.error)
     return ()=>{disposed=true; clearTimeout(cancelTimer.current); listeners.forEach(l=>l.remove())}
   }, [])
-  return {busy, start}
+  async function unlinkGoogle() {
+    if (!Capacitor.isNativePlatform() || lock.current) return
+    lock.current = true
+    setBusy(true)
+
+    try {
+      const {data, error} = await supabase.auth.getUser()
+      if (error) throw error
+
+      const user = data?.user
+      if (!user?.id) {
+        throw new Error('현재 계정을 확인할 수 없습니다.')
+      }
+
+      if (!user.identities?.some(i => i.provider === 'google')) {
+        throw new Error('Google 연동 계정이 아닙니다.')
+      }
+
+      const check = await supabase.rpc('cineclue_check_session')
+      if (check.error || check.data !== true) {
+        throw new Error('활성 세션이 아닙니다.')
+      }
+
+      if (!window.confirm('계정 연동을 해제하시겠습니까?\n현재 게임 기록은 유지됩니다.\n단, 앱 삭제 또는 기기 변경 시 기록을 복구할 수 없습니다.')) return
+
+      await restorePendingWrites(supabase, user.id)
+
+      const prepared = await supabase.functions.invoke(
+        'prepare-account-unlink',
+        {body: {}}
+      )
+
+      if (prepared.error) throw prepared.error
+
+      if (prepared.data?.success !== true) {
+        throw new Error('서버 연동 해제 준비 실패')
+      }
+
+
+
+      if (prepared.data.reused === false) {
+        alert('보관 해제 준비가 완료되었습니다.\nGoogle 계정으로 다시 인증한 후 보관 해제를 다시 진행해 주세요.')
+        window.location.reload()
+        return
+      }
+
+      if (prepared.data.reused !== true) {
+        throw new Error('서버 준비 상태 확인 실패')
+      }
+
+      const preparedUser = await supabase.auth.getUser()
+      if (preparedUser.error) throw preparedUser.error
+
+      const verified = preparedUser.data?.user
+      const google = verified?.identities?.find(i => i.provider === 'google')
+
+      if (
+        verified?.id !== user.id ||
+        !google ||
+        !verified.identities?.some(i => i.provider === 'email')
+      ) {
+        throw new Error('서버 준비 후 인증 정보 확인 실패')
+      }
+
+      const activeCheck = await supabase.rpc('cineclue_check_session')
+      if (activeCheck.error || activeCheck.data !== true) {
+        throw new Error('현재 연결을 다시 확인해 주세요.')
+      }
+
+      const result = await supabase.auth.unlinkIdentity(google)
+      if (result.error) throw result.error
+
+      const after = await supabase.auth.getUser()
+      if (after.error) throw after.error
+
+      if (
+        after.data.user.id !== user.id ||
+        after.data.user.identities?.some(i => i.provider === 'google') ||
+        !after.data.user.identities?.some(i => i.provider === 'email')
+      ) {
+        throw new Error('연동 해제 후 인증 상태 확인 실패')
+      }
+
+      const refreshed = await supabase.auth.refreshSession()
+      if (refreshed.error) throw refreshed.error
+
+      const refreshedUser = refreshed.data?.user
+
+      if (
+        refreshedUser?.id !== user.id ||
+        refreshedUser.identities?.some(i => i.provider === 'google') ||
+        !refreshedUser.identities?.some(i => i.provider === 'email')
+      ) {
+        throw new Error('세션 갱신 후 인증 상태 확인 실패')
+      }
+
+      alert('계정 연동이 해제되었습니다. 기존 기록은 유지됩니다.')
+      window.location.reload()
+    } catch (e) {
+      alert('연동 해제 상태를 확인해 주세요. 문제가 지속되면 다시 시도해 주세요.')
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+
+  return {busy, isBusy: () => lock.current, start, unlinkGoogle, reauthenticate, dialog, resolveDialog}
 }

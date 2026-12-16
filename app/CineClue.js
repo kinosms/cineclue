@@ -1,6 +1,7 @@
 'use client'
 import { App } from '@capacitor/app'
 import { useNativeRecordBackup } from '../library/nativeRecordBackup'
+import RecordDialog from '../components/RecordDialog'
 import { Browser } from '@capacitor/browser'
 import { useState, useEffect, useRef } from 'react'
 import { saveOnce, restorePendingWrites, pausePendingWrites, resumePendingWrites, discardPendingWrites } from '../library/pendingWrites'
@@ -783,13 +784,70 @@ export default function CineClue() {
   const nativeRecord = useNativeRecordBackup()
   // Local web test only; production recovery UI is not enabled yet.
   const [sessionBlocked, setSessionBlocked] = useState(false)
+  const [authConnectionLost, setAuthConnectionLost] = useState(false)
+  const AUTH_OWNER_KEY = 'cineclue_auth_owner'
   const [recoveryBusy, setRecoveryBusy] = useState(false)
   const recoveryLock = useRef(false)
+
+  useEffect(() => {
+    if (!authConnectionLost && !sessionBlocked) return
+
+    const owner = localStorage.getItem(AUTH_OWNER_KEY)
+    if (!owner) return
+
+    void pausePendingWrites(owner).catch(error => {
+      console.warn('Pending writes pause failed:', error)
+    })
+  }, [authConnectionLost, sessionBlocked])
   const recoveryMarker = 'cineclue_blocked_recovery_test'
   const localRecovery = () => !Capacitor.isNativePlatform() && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname)
   const clearRecoverySnapshot = () => {
     for (const key of ['cineclue_session','cineclue_current_session','cineclue_app_snapshot']) localStorage.removeItem(key)
   }
+  async function retryAuthConnection() {
+    if (recoveryLock.current || nativeRecord.isBusy()) return
+    recoveryLock.current = true
+    setRecoveryBusy(true)
+
+    try {
+      const owner = localStorage.getItem(AUTH_OWNER_KEY)
+      if (!owner) throw new Error('기존 계정을 확인할 수 없습니다.')
+
+      const {data, error} = await supabase.auth.getUser()
+      if (error || data?.user?.id !== owner) {
+        throw new Error('기존 계정의 연결을 확인하지 못했습니다.')
+      }
+
+      const check = await supabase.rpc('cineclue_check_session')
+      if (check.error) throw check.error
+
+      if (check.data === false) {
+        setSessionBlocked(true)
+        return
+      }
+
+      if (check.data !== true) {
+        throw new Error('인증 상태를 확인하지 못했습니다.')
+      }
+
+      await pausePendingWrites(owner)
+      resumePendingWrites(owner)
+      await restorePendingWrites(supabase, owner)
+
+      clearRecoverySnapshot()
+      window.location.reload()
+    } catch(e) {
+      const owner = localStorage.getItem(AUTH_OWNER_KEY)
+      if (owner) await pausePendingWrites(owner)
+
+      alert('연결을 복구하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      console.warn('Auth recovery failed:', e)
+    } finally {
+      recoveryLock.current = false
+      setRecoveryBusy(false)
+    }
+  }
+
   async function recoverBlockedSession() {
     if (recoveryLock.current || !localRecovery()) return
     recoveryLock.current = true; setRecoveryBusy(true)
@@ -804,7 +862,7 @@ export default function CineClue() {
   }
   async function startBlockedNewGame() {
     if (recoveryLock.current || (!localRecovery() && !Capacitor.isNativePlatform())) return
-    if (!window.confirm('기존 기록은 보관하고 새로운 게임을 시작할까요?')) return
+    if (!window.confirm('기존 기록은 유지됩니다.\n새 게임을 시작하시겠습니까?')) return
     recoveryLock.current=true; setRecoveryBusy(true)
     try {
       const {data,error} = await supabase.auth.getUser()
@@ -813,6 +871,7 @@ export default function CineClue() {
       if (check.error || check.data !== false) throw check.error || new Error('비활성 세션이 아닙니다.')
       const result = await supabase.auth.signOut({scope:'local'})
       if (result.error) throw result.error
+      localStorage.removeItem(AUTH_OWNER_KEY)
       clearRecoverySnapshot()
       window.location.reload()
     } catch(e) { alert(e.message); recoveryLock.current=false; setRecoveryBusy(false) }
@@ -862,7 +921,21 @@ export default function CineClue() {
       checking=true
       try {
         const {data}=await supabase.auth.getSession()
-        if (!data?.session?.user || (!Capacitor.isNativePlatform() && !LINK_TEST_USERS.includes(data.session.user.id))) return
+        if (!data?.session?.user) {
+          if (!disposed && !nativeRecord.isBusy() && localStorage.getItem(AUTH_OWNER_KEY)) {
+            setAuthConnectionLost(true)
+          }
+          return
+        }
+        if (disposed || recoveryLock.current || nativeRecord.isBusy()) return
+
+        const owner = localStorage.getItem(AUTH_OWNER_KEY)
+        if (owner && data.session.user.id !== owner) {
+          setAuthConnectionLost(true)
+          return
+        }
+
+        if (!Capacitor.isNativePlatform() && !LINK_TEST_USERS.includes(data.session.user.id)) return
         const result=await supabase.rpc('cineclue_check_session')
         if (!disposed && !result.error && result.data===false) setSessionBlocked(true)
       } catch(e) { console.warn('Session check:',e) }
@@ -909,7 +982,7 @@ const [networkSince, setNetworkSince] = useState(null)
 const [networkLong, setNetworkLong] = useState(false)
 const networkWatcher = useRef(null)
 const homeAfterRecovery = useRef(false)
-const networkBlocked = networkSince !== null
+const networkBlocked = networkSince !== null || authConnectionLost || sessionBlocked
 const [isSubmitting, setIsSubmitting] = useState(false)
 const submitLock = useRef(false)
 const clockHold = useRef(null)
@@ -921,7 +994,7 @@ useEffect(() => {
 useEffect(() => {
   setNetworkAudioPaused(networkBlocked)
   setNetworkLong(false)
-  if (!networkBlocked) return
+  if (networkSince === null) return
   const timeout = setTimeout(() => setNetworkLong(true), Math.max(0, 30000 - (Date.now() - networkSince)))
   return () => clearTimeout(timeout)
 }, [networkBlocked, networkSince])
@@ -1541,7 +1614,7 @@ async function completeAccountMerge(user) {
 
   function saveAppSnapshot() {
   const snapshot = {
-    screen: screen === 'quiz' ? 'char' : screen === 'videoShop' ? 'grade' : screen,
+    screen: screen === 'quiz' ? 'grade' : screen === 'videoShop' ? 'grade' : screen,
     selChar,
     users,
     selGrade,
@@ -1584,8 +1657,8 @@ function restoreAppSnapshot(options = {}) {
 
     if (s.screen) {
       const restoreScreen =
-        s.screen === 'quiz' || s.screen === 'castingQuiz'
-          ? 'char'
+        ['quiz', 'castingQuiz', 'char'].includes(s.screen)
+          ? 'grade'
           : s.screen
 
       setScreen(restoreScreen)
@@ -2713,6 +2786,12 @@ function confirmLevelTitle() {
 
     let user = sessionData?.session?.user ?? null
 
+    // 기존 계정의 인증 소실을 신규 설치와 구분
+    if (!user && localStorage.getItem(AUTH_OWNER_KEY)) {
+      setAuthConnectionLost(true)
+      throw new Error('AUTH_CONNECTION_LOST')
+    }
+
     // 2. 기존 인증 세션이 없으면 익명 인증
     if (!user) {
 
@@ -2728,6 +2807,13 @@ function confirmLevelTitle() {
       }
     }
 
+    const owner = localStorage.getItem(AUTH_OWNER_KEY)
+
+    if (owner && user.id !== owner) {
+      setAuthConnectionLost(true)
+      throw new Error('AUTH_OWNER_MISMATCH')
+    }
+
     // 계정 통합 완료 후 게임 진입
 
     if (ENABLE_SOCIAL_LOGIN && user && !user.is_anonymous) {
@@ -2736,6 +2822,7 @@ function confirmLevelTitle() {
 
     }
     // 3. 인증 사용자 설정
+    localStorage.setItem(AUTH_OWNER_KEY, user.id)
     setAuthUser(user)
 
     await restorePendingWrites(supabase, user.id)
@@ -3116,6 +3203,27 @@ useEffect(() => {
           }
 
           setAuthChecked(true)
+
+          if (!user && localStorage.getItem(AUTH_OWNER_KEY) && !isLoggingOutRef.current) {
+            if (!recoveryLock.current && !nativeRecord.isBusy()) {
+              setAuthConnectionLost(true)
+            }
+            return
+          }
+
+          if (nativeRecord.isBusy() || recoveryLock.current) return
+
+          const owner = localStorage.getItem(AUTH_OWNER_KEY)
+
+          if (user && owner && user.id !== owner) {
+            setAuthConnectionLost(true)
+            return
+          }
+
+          if (user && !owner) {
+            localStorage.setItem(AUTH_OWNER_KEY, user.id)
+          }
+
           setAuthUser(user)
           // 들어가기 과정에서 발생한 인증 이벤트는
           // enterCharacterScreen에서 직접 처리
@@ -3280,7 +3388,7 @@ useEffect(() => {
       }
       if (screenRef.current !== 'intro' && screenRef.current !== 'videoShop' && parsed.screen && parsed.screen !== 'intro') {
 
-  setScreen(parsed.screen)
+  setScreen(parsed.screen === 'char' ? 'grade' : parsed.screen)
 
 }
     } catch (e) {
@@ -3320,7 +3428,7 @@ useEffect(() => {
 
     
       saveCurrentSession({
-        screen: screen === 'quiz' ? 'char' : screen === 'videoShop' ? 'grade' : screen,
+        screen: screen === 'quiz' ? 'grade' : screen === 'videoShop' ? 'grade' : screen,
         selChar
       })
     }
@@ -3426,11 +3534,11 @@ useEffect(() => {
   }
 
   useEffect(() => {
-    if (!sessionBlocked && screen === 'intro' && authChecked && !isRestoring && !hasNetworkError && !introReady) {
+    if (!sessionBlocked && !authConnectionLost && screen === 'intro' && authChecked && !isRestoring && !hasNetworkError && !introReady) {
       prepareIntro()
     }
     if (screen !== 'intro') setIntroReady(false)
-  }, [screen, authChecked, isRestoring, hasNetworkError, introReady, sessionBlocked])
+  }, [screen, authChecked, isRestoring, hasNetworkError, introReady, sessionBlocked, authConnectionLost])
 
   function enterCharacterScreen() {
     if (!introReady || isEnteringRef.current) return
@@ -4900,7 +5008,7 @@ const goNextCastingQuiz = () => {
   async function loadMovies(selectedGrade = selGrade) {
     if (!Capacitor.isNativePlatform() && APP_ONLY_MODES.includes(selectedGrade)) { requireMobileApp(); return }
     if (!currentUser?.userId) {
-      setScreen('char')
+      setScreen('grade')
       setLoading(false)
       setShowSpinner(false)
       return
@@ -5146,7 +5254,7 @@ const goNextCastingQuiz = () => {
 
       setShowSpinner(false)
 
-      setScreen('char')
+      setScreen('grade')
 
     }
 
@@ -6186,19 +6294,63 @@ useEffect(() => {
 
   
 
+  useEffect(() => {
+    if (nativeRecord.dialog && (authConnectionLost || sessionBlocked)) {
+      nativeRecord.resolveDialog(false)
+    }
+  }, [authConnectionLost, sessionBlocked, nativeRecord.dialog])
+
+  if (authConnectionLost && !sessionBlocked) return (
+    <div role="alertdialog" aria-modal="true"
+      style={{position:'fixed',inset:0,zIndex:2147483647,background:'#211c18',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+      <div style={{width:'100%',maxWidth:320,background:'#f8f1e3',color:'#33271b',border:'2px solid #c6a15d',borderRadius:18,padding:20,textAlign:'center',wordBreak:'keep-all',boxSizing:'border-box'}}>
+        <h2 style={{fontSize:16,lineHeight:1.5,marginTop:0}}>게임 연결 오류</h2>
+        <p style={{fontSize:12,lineHeight:1.6}}>
+          게임 기록 보호를 위해<br/>
+          연결을 다시 확인해 주세요.
+        </p>
+        <button
+          disabled={recoveryBusy || nativeRecord.busy}
+          onClick={retryAuthConnection}
+          style={{width:'100%',padding:12,fontSize:13,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>
+          {recoveryBusy ? '연결 확인 중…' : '다시 연결하기'}
+        </button>
+        {Capacitor.isNativePlatform() && (
+          <button
+            disabled={recoveryBusy || nativeRecord.busy}
+            onClick={()=>nativeRecord.reauthenticate()}
+            style={{width:'100%',padding:12,fontSize:13,marginTop:8,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>
+            {nativeRecord.busy ? '인증 처리 중…' : 'Google 계정으로 다시 인증하기'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+
   if (sessionBlocked) return (
     <div role="alertdialog" aria-modal="true" aria-label="게임 기록 연결 안내" style={{position:'fixed',inset:0,zIndex:2147483647,background:'#211c18',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
-      <div style={{width:'100%',maxWidth:380,background:'#f8f1e3',color:'#33271b',border:'2px solid #c6a15d',borderRadius:18,padding:24,textAlign:'center'}}>
-        <h2 style={{fontSize:19}}>다른 기기에서 게임 기록을 불러왔습니다.</h2>
-        <p style={{fontSize:14,lineHeight:1.8}}>지금까지의 게임 기록은 안전하게 보관되어 있습니다. 기존 기록을 다시 불러오거나 새로운 게임을 시작할 수 있습니다.</p>
-        {Capacitor.isNativePlatform() ? ['google','kakao'].map(provider => <button key={provider} disabled={nativeRecord.busy || recoveryBusy} onClick={()=>nativeRecord.start('recover',provider)} style={{width:'100%',padding:14,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>{provider === 'google' ? 'Google' : '카카오'} 기록 불러오기</button>) : <button disabled={recoveryBusy} onClick={recoverBlockedSession} style={{width:'100%',padding:14,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>기존 게임 기록 불러오기</button>}
-        <button disabled={recoveryBusy || nativeRecord.busy} onClick={startBlockedNewGame} style={{width:'100%',padding:14,marginTop:10,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>새 게임 시작</button>
+      <div style={{width:'100%',maxWidth:320,background:'#f8f1e3',color:'#33271b',border:'2px solid #c6a15d',borderRadius:18,padding:20,textAlign:'center',wordBreak:'keep-all',boxSizing:'border-box'}}>
+        <h2 style={{fontSize:16,lineHeight:1.5,marginTop:0}}>다른 기기에서 게임 기록을 불러왔습니다.</h2>
+        <p style={{fontSize:12,lineHeight:1.6}}>
+          기존 게임 기록은 안전하게 보관됩니다.
+        </p>
+        <p style={{fontSize:12,lineHeight:1.6}}>
+          새 게임 시작 후 아래 메뉴에서<br/>
+          다시 불러올 수 있습니다.<br/><br/>
+          <strong>설정 &gt; 게임 기록 보관<br/>
+          &gt; 기존 게임 기록 불러오기</strong>
+        </p>
+        <button disabled={recoveryBusy || nativeRecord.busy} onClick={startBlockedNewGame} style={{width:'100%',padding:12,fontSize:13,marginTop:10,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>새 게임 시작</button>
       </div>
     </div>
   )
 
   return (
     <>
+      <RecordDialog
+        dialog={nativeRecord.dialog}
+        onResolve={nativeRecord.resolveDialog}
+      />
 
      {developerOpen && screen === 'grade' && (
        <DeveloperMode supabase={supabase} MODES={MODES} normalize={normalize}
@@ -6324,7 +6476,7 @@ useEffect(() => {
       />
 
 
-      {screen === 'char' && (
+      {false && screen === 'char' && (
 
         <CharacterScreen
 
@@ -6639,7 +6791,7 @@ useEffect(() => {
           )
         }
         onSelectAnswer={handleSelectCastingAnswer}
-        onBack={() => setScreen('char')}
+        onBack={() => setScreen('grade')}
         onNextQuiz={goNextCastingQuiz}
         onRevealCountChange={setCastingRevealedCount}
       />

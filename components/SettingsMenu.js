@@ -747,64 +747,21 @@ export default function SettingsMenu(props) {
                     <div style={{borderTop:'1px solid #d9c7a4',paddingTop:14,marginTop:16}}>
                       <div style={{fontSize:16,fontWeight:800,color:'#33271b'}}>게임 기록 보관</div>
                       <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>기기를 바꾸거나 앱을 다시 설치해도 지금까지의 게임 기록을 이어갈 수 있습니다.</p>
-                      {!props.authUser ? <p>계정 확인 중…</p> : props.authUser.is_anonymous ? ['google','kakao'].map(provider => <button key={provider} disabled={props.nativeRecord.busy || resetBusy} style={{...recordButton,background:provider==='kakao'?'#fee500':'#fff'}} onClick={()=>props.nativeRecord.start('link',provider)}>{provider==='google'?'Google':'카카오'} 계정 연동</button>) : <p style={{color:'#355b38',fontWeight:700}}>✓ 계정 연동 완료</p>}
+                      {!props.authUser ? <p>계정 확인 중…</p> : !props.authUser.identities?.some(i => ['google','kakao'].includes(i.provider)) ? ['google'].map(provider => <button key={provider} disabled={props.nativeRecord.busy || resetBusy} style={{...recordButton,background:provider==='kakao'?'#fee500':'#fff'}} onClick={()=>props.nativeRecord.start('link',provider)}>{provider==='google'?'Google':'카카오'} 계정 연동</button>) : <p style={{fontSize:12,color:'#355b38',fontWeight:700,margin:'8px 0'}}>✓ 계정 연동 완료</p>}
                       {props.authUser && <button disabled={props.nativeRecord.busy || resetBusy} style={recordButton} onClick={()=>setRecordChoice(true)}>기존 게임 기록 불러오기</button>}
-                      {recordChoice && <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{width:'calc(100% - 40px)',maxWidth:340,background:'#f8f1e3',padding:20,borderRadius:16}}><strong>기존 게임 기록 불러오기</strong>{['google','kakao'].map(provider=><button key={provider} disabled={props.nativeRecord.busy} style={recordButton} onClick={()=>{setRecordChoice(false);props.nativeRecord.start('restore',provider)}}>{provider==='google'?'Google':'카카오'} 계정으로 불러오기</button>)}<button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button></div></div>}
-                      {props.nativeRecord.busy && <p>인증 처리 중…</p>}
-                    </div>
-                  )}
-                  {localPreview && !restoreEligible && !linkTestUser && (
-                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:14,marginTop:16}}>
-                      <div style={{fontSize:16,fontWeight:800,color:'#33271b'}}>게임 기록 보관</div>
-                      <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>기기를 바꾸거나 앱을 다시 설치해도 지금까지의 게임 기록을 이어갈 수 있습니다.</p>
-                      {recordPreview === 'linked' ? (
-                        <div style={{padding:12,border:'1px solid #b9c9a8',borderRadius:8,background:'#f0f5e8',fontSize:12,lineHeight:1.8,color:'#355b38'}}>
-                          <strong>✓ 계정 연동 완료</strong><br/>{recordProvider} 계정<br/>게임 기록이 안전하게 보관되고 있습니다.
-                        </div>
-                      ) : <>
-                        {['Google','카카오'].map(provider => <button key={provider} style={{...recordButton,background:provider==='카카오'?'#fee500':'#fff',borderColor:provider==='카카오'?'#e6cf00':'#d6bd8c'}} onClick={()=>{setRecordProvider(provider);setRecordPreview('linked')}}>{provider === 'Google' ? <span style={{color:'#4285f4',marginRight:8}}>G</span> : <span style={{marginRight:8}}>●</span>}{provider} 계정 연동</button>)}
-                        <button style={{...recordButton,background:'transparent'}} onClick={()=>setRecordChoice(true)}>기존 게임 기록 불러오기</button>
-                      </>}
-                      {recordPreview === 'linked' && (
-                        <button style={{...recordButton,background:'transparent',marginTop:10}} onClick={()=>{setRecordPreview('unlinked');setRecordChoice(false);setRecordDialog(false)}}>계정 연동 해제</button>
-                      )}
-                    </div>
-                  )}
-                  {localPreview && recordChoice && <div role="dialog" aria-modal="true" aria-label="기록 불러오기" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}>
-                    <div style={{width:'calc(100% - 40px)',maxWidth:340,boxSizing:'border-box',background:'#f8f1e3',border:'2px solid #c6a15d',borderRadius:16,padding:20,color:'#33271b'}}>
-                      <strong>기존 게임 기록 불러오기</strong><p style={{fontSize:12,lineHeight:1.7}}>기록을 보관했던 계정을 선택해 주세요.</p>
-                      {['Google','카카오'].map(provider=><button key={provider} style={{...recordButton,background:provider==='카카오'?'#fee500':'#fff'}} onClick={()=>{setRecordProvider(provider);setRecordChoice(false);setRecordDialog(true)}}>{provider} 계정으로 불러오기</button>)}
-                      <button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button>
-                    </div>
-                  </div>}
-                  {localPreview && recordDialog && <div role="dialog" aria-modal="true" aria-label="기존 게임 기록 확인" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}>
-                    <div style={{width:'calc(100% - 40px)',maxWidth:340,maxHeight:'85dvh',overflowY:'auto',boxSizing:'border-box',background:'#f8f1e3',border:'2px solid #c6a15d',borderRadius:16,padding:20,color:'#33271b'}}>
-                      <strong style={{fontSize:17}}>기존 게임 기록을 발견했습니다.</strong>
-                      <p style={{fontSize:11,color:'#685b49'}}>미리보기용 예시 데이터</p>
-                      <div style={{background:'#fffaf0',border:'1px solid #d6bd8c',borderRadius:8,padding:'4px 12px'}}>{[['닉네임','영맨'],['누적 점수','12,500점'],['수집 포스터','125장'],['플레이 시간','8시간 32분'],['선호 장르','SF'],['연동 계정',recordProvider]].map(([label,value])=><div key={label} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'9px 0',borderBottom:'1px solid #eee3cf',fontSize:12}}><span>{label}</span><strong>{value}</strong></div>)}</div>
-                      <p style={{fontSize:12,lineHeight:1.7,color:'#963838'}}>기존 기록을 불러오면 해당 계정으로 전환됩니다. 현재 기록과 합산되지 않습니다.</p>
-                      <div style={{display:'flex',gap:8}}><button style={recordButton} onClick={()=>setRecordDialog(false)}>취소</button><button style={{...recordButton,background:'#a77920',color:'#fff'}} onClick={()=>{setRecordDialog(false);setRecordPreview('linked')}}>기록 불러오기</button></div>
-                    </div>
-                  </div>}
-                  {<>
-                  {LINK_TEST_USERS.includes(linkTestUser?.id) && (
-                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
-                      <p style={{fontSize:12,color:'#685b49'}}>임시 테스트 · 기존 유저 ID 유지 확인</p>
-                      {linkTestUser.is_anonymous ? (
-                        <button disabled={linkTestBusy} onClick={startGoogleLinkTest} style={{width:'100%',padding:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>
-                          {linkTestBusy ? '저장 및 인증 준비 중…' : (linkTestUser.id === KAKAO_TEST_USER ? '카카오 연동 테스트' : 'Google 연동 테스트')}
+                      {recordChoice && <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{width:'calc(100% - 40px)',maxWidth:300,boxSizing:'border-box',background:'#f8f1e3',padding:18,borderRadius:16,wordBreak:'keep-all',fontSize:13,color:'#33271b'}}><strong style={{fontSize:15}}>기존 게임 기록 불러오기</strong>{['google'].map(provider=><button key={provider} disabled={props.nativeRecord.busy} style={recordButton} onClick={()=>{setRecordChoice(false);props.nativeRecord.start('restore',provider)}}>{provider==='google'?'Google':'카카오'} 계정으로 불러오기</button>)}<button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button></div></div>}
+                      {props.authUser?.identities?.some(i => i.provider === 'google') && (
+                        <button
+                          disabled={props.nativeRecord.busy || resetBusy}
+                          style={{...recordButton,color:'#963838'}}
+                          onClick={()=>props.nativeRecord.unlinkGoogle()}
+                        >
+                          계정 연동 해제
                         </button>
-                      ) : <><p style={{fontSize:12,fontWeight:700,color:'#28723b'}}>SNS 연동 완료 · 유저 ID 유지 확인</p><button style={recordButton} onClick={async()=>{const r=await supabase.rpc('cineclue_check_session');alert(r.error?r.error.message:r.data===true?'활성 세션':'비활성 세션')}}>현재 세션 확인</button></> }
+                      )}
+                      {props.nativeRecord.busy && <p style={{fontSize:12,color:'#685b49',margin:'8px 0'}}>인증 처리 중…</p>}
                     </div>
                   )}
-
-                  {restoreEligible && (
-                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
-                      <button disabled={restoreBusy} onClick={()=>startRestoreTest('google')} style={{width:'100%',padding:12,border:'1px solid #d6bd8c',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>{restoreBusy?'인증 처리 중…':'Google 기록 불러오기 테스트'}</button>
-                      <button disabled={restoreBusy} onClick={()=>startRestoreTest('kakao')} style={recordButton}>카카오 기록 불러오기 테스트</button>
-                    </div>
-                  )}
-                  </>}
                   {resetRecords && <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>
                     <div style={{fontSize:'1rem',fontWeight:800,color:'#33271b',marginBottom:12}}>게임 기록 삭제</div>
                     <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>수집한 영화 포스터, 점수, 트로피, 미션, 캐릭터 등 지금까지의 모든 게임 기록을 삭제하고 처음부터 시작합니다.</p>
