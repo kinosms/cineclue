@@ -6315,14 +6315,15 @@ useEffect(() => {
           style={{width:'100%',padding:12,fontSize:13,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>
           {recoveryBusy ? '연결 확인 중…' : '다시 연결하기'}
         </button>
-        {Capacitor.isNativePlatform() && (
+        {Capacitor.isNativePlatform() && ['google','kakao'].map(provider => (
           <button
+            key={provider}
             disabled={recoveryBusy || nativeRecord.busy}
-            onClick={()=>nativeRecord.reauthenticate()}
-            style={{width:'100%',padding:12,fontSize:13,marginTop:8,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>
-            {nativeRecord.busy ? '인증 처리 중…' : 'Google 계정으로 다시 인증하기'}
+            onClick={()=>nativeRecord.reauthenticate(provider)}
+            style={{width:'100%',padding:12,fontSize:13,marginTop:8,border:'1px solid #a77920',borderRadius:8,background:provider==='kakao'?'#fee500':'#fffaf0',color:'#33271b',fontWeight:700}}>
+            {nativeRecord.busy ? '인증 처리 중…' : (provider==='kakao'?'카카오':'Google') + ' 계정으로 다시 인증하기'}
           </button>
-        )}
+        ))}
       </div>
     </div>
   )

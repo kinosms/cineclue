@@ -85,8 +85,13 @@ Deno.serve(async (req) => {
 
     const identities = before.data.user.identities ?? [];
 
-    if (!identities.some(i => i.provider === "google")) {
-      return reply(409, { error: "GOOGLE_NOT_LINKED" });
+    const snsProviders = ["google", "kakao"];
+    const linkedSNS = identities.filter(
+      i => snsProviders.includes(i.provider)
+    );
+
+    if (linkedSNS.length === 0) {
+      return reply(409, { error: "SNS_NOT_LINKED" });
     }
 
     const internalEmail = user.id + "@backup.invalid";
@@ -127,7 +132,13 @@ Deno.serve(async (req) => {
       after.id !== user.id ||
       after.email !== internalEmail ||
       !after.identities?.some(i => i.provider === "email") ||
-      !after.identities?.some(i => i.provider === "google")
+      !linkedSNS.every(previous =>
+        after.identities?.some(current =>
+          current.provider === previous.provider &&
+          current.identity_id === previous.identity_id &&
+          current.id === previous.id
+        )
+      )
     ) {
       return reply(500, { error: "VERIFICATION_FAILED" });
     }

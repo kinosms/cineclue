@@ -747,19 +747,34 @@ export default function SettingsMenu(props) {
                     <div style={{borderTop:'1px solid #d9c7a4',paddingTop:14,marginTop:16}}>
                       <div style={{fontSize:16,fontWeight:800,color:'#33271b'}}>게임 기록 보관</div>
                       <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>기기를 바꾸거나 앱을 다시 설치해도 지금까지의 게임 기록을 이어갈 수 있습니다.</p>
-                      {!props.authUser ? <p>계정 확인 중…</p> : !props.authUser.identities?.some(i => ['google','kakao'].includes(i.provider)) ? ['google'].map(provider => <button key={provider} disabled={props.nativeRecord.busy || resetBusy} style={{...recordButton,background:provider==='kakao'?'#fee500':'#fff'}} onClick={()=>props.nativeRecord.start('link',provider)}>{provider==='google'?'Google':'카카오'} 계정 연동</button>) : <p style={{fontSize:12,color:'#355b38',fontWeight:700,margin:'8px 0'}}>✓ 계정 연동 완료</p>}
+                      {!props.authUser ? <p>계정 확인 중…</p> : !props.authUser.identities?.some(i => ['google','kakao'].includes(i.provider)) ? ['google','kakao'].map(provider => <button key={provider} disabled={props.nativeRecord.busy || resetBusy} style={{...recordButton,background:provider==='kakao'?'#fee500':'#fff'}} onClick={()=>props.nativeRecord.start('link',provider)}>{provider==='google'?'Google':'카카오'} 계정 연동</button>) : <p style={{fontSize:12,color:'#355b38',fontWeight:700,margin:'8px 0'}}>✓ {props.authUser.identities.filter(i => ['google','kakao'].includes(i.provider)).map(i => i.provider === 'kakao' ? '카카오' : 'Google').join(', ')} 계정 연동 완료</p>}
                       {props.authUser && <button disabled={props.nativeRecord.busy || resetBusy} style={recordButton} onClick={()=>setRecordChoice(true)}>기존 게임 기록 불러오기</button>}
-                      {recordChoice && <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{width:'calc(100% - 40px)',maxWidth:300,boxSizing:'border-box',background:'#f8f1e3',padding:18,borderRadius:16,wordBreak:'keep-all',fontSize:13,color:'#33271b'}}><strong style={{fontSize:15}}>기존 게임 기록 불러오기</strong>{['google'].map(provider=><button key={provider} disabled={props.nativeRecord.busy} style={recordButton} onClick={()=>{setRecordChoice(false);props.nativeRecord.start('restore',provider)}}>{provider==='google'?'Google':'카카오'} 계정으로 불러오기</button>)}<button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button></div></div>}
-                      {props.authUser?.identities?.some(i => i.provider === 'google') && (
+                      {recordChoice && <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{width:'calc(100% - 40px)',maxWidth:300,boxSizing:'border-box',background:'#f8f1e3',padding:18,borderRadius:16,wordBreak:'keep-all',fontSize:13,color:'#33271b'}}><strong style={{fontSize:15}}>기존 게임 기록 불러오기</strong>{['google','kakao'].map(provider=><button key={provider} disabled={props.nativeRecord.busy} style={recordButton} onClick={()=>{setRecordChoice(false);props.nativeRecord.start('restore',provider)}}>{provider==='google'?'Google':'카카오'} 계정으로 불러오기</button>)}<button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button></div></div>}
+                      {['google','kakao'].filter(provider =>
+                        props.authUser?.identities?.some(i => i.provider === provider)
+                      ).map(provider => (
                         <button
+                          key={provider}
                           disabled={props.nativeRecord.busy || resetBusy}
-                          style={{...recordButton,color:'#963838'}}
-                          onClick={()=>props.nativeRecord.unlinkGoogle()}
+                          style={recordButton}
+                          onClick={()=>props.nativeRecord.unlinkProvider(provider)}
                         >
-                          계정 연동 해제
+                          {provider === 'kakao' ? '카카오' : 'Google'} 계정 연동 해제
                         </button>
-                      )}
+                      ))}
                       {props.nativeRecord.busy && <p style={{fontSize:12,color:'#685b49',margin:'8px 0'}}>인증 처리 중…</p>}
+                    </div>
+                  )}
+                  {localPreview && linkTestUser?.is_anonymous && (
+                    <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:16}}>
+                      <strong>SNS 계정 연동 테스트</strong>
+                      <button
+                        disabled={linkTestBusy}
+                        style={recordButton}
+                        onClick={startGoogleLinkTest}
+                      >
+                        {linkTestBusy ? '인증 처리 중…' : testProvider(linkTestUser.id) === 'kakao' ? '카카오 연동 테스트' : 'Google 연동 테스트'}
+                      </button>
                     </div>
                   )}
                   {resetRecords && <div style={{borderTop:'1px solid #d9c7a4',paddingTop:12,marginTop:12}}>

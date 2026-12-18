@@ -7,7 +7,16 @@ import { restorePendingWrites } from './pendingWrites'
 
 const MARKER = 'cineclue_native_record_pending'
 const REDIRECT = 'com.cineclue.app://auth'
-const providers = ['google']
+const providers = ['google', 'kakao']
+const providerName = provider => provider === 'kakao' ? '카카오' : 'Google'
+function readPending() {
+  try {
+    return JSON.parse(localStorage.getItem(MARKER) || 'null')
+  } catch {
+    return null
+  }
+}
+
 function clearIsolated() {
   localStorage.removeItem(NATIVE_RESTORE_STORAGE)
   localStorage.removeItem(NATIVE_RESTORE_STORAGE + '-code-verifier')
@@ -40,12 +49,13 @@ export function useNativeRecordBackup() {
     clearTimeout(cancelTimer.current)
     localStorage.removeItem(MARKER)
     clearIsolated()
+
     lock.current = false
     handling.current = false
     setBusy(false)
   }
-  async function reauthenticate() {
-    if (!Capacitor.isNativePlatform() || lock.current) return
+  async function reauthenticate(provider = 'google') {
+    if (!Capacitor.isNativePlatform() || lock.current || !providers.includes(provider)) return
     lock.current = true
     setBusy(true)
 
@@ -56,17 +66,17 @@ export function useNativeRecordBackup() {
       clearIsolated()
       localStorage.setItem(MARKER, JSON.stringify({
         kind:'reauth',
-        provider:'google',
+        provider,
         sourceId:owner,
         started:Date.now()
       }))
 
       const result = await getNativeRestoreClient().auth.signInWithOAuth({
-        provider:'google',
+        provider,
         options:{
           redirectTo:REDIRECT,
           skipBrowserRedirect:true,
-          queryParams:{prompt:'select_account'}
+          queryParams:provider === 'google' ? {prompt:'select_account'} : {}
         }
       })
 
@@ -76,19 +86,29 @@ export function useNativeRecordBackup() {
 
       await Browser.open({url:result.data.url})
     } catch(e) {
-      alert('Google 인증을 시작하지 못했습니다.')
+      alert(providerName(provider) + ' 인증을 시작하지 못했습니다.')
       finish()
     }
   }
 
   async function start(kind, provider) {
     if (!Capacitor.isNativePlatform() || lock.current || !providers.includes(provider)) return
+
     lock.current = true; setBusy(true)
     try {
       const {data, error} = await supabase.auth.getUser()
       if (error || !data?.user) throw error || new Error('현재 계정을 확인할 수 없습니다.')
       const user = data.user
-      if (kind === 'link' && user.identities?.some(i => ['google', 'kakao'].includes(i.provider))) throw new Error('이미 연동된 계정입니다.')
+      const linkedSNS = (user.identities || []).filter(
+        i => providers.includes(i.provider)
+      )
+
+      if (kind === 'link' && linkedSNS.length > 0) {
+        throw new Error(
+          '이미 연동된 계정이 있습니다.\n' +
+          '새로운 계정을 연동하려면 기존 계정 연동을 해제해 주세요.'
+        )
+      }
       const check = await supabase.rpc('cineclue_check_session')
       if (check.error) throw check.error
       if (kind === 'link' && check.data !== true) throw new Error('비활성 세션입니다.')
@@ -96,7 +116,13 @@ export function useNativeRecordBackup() {
       if (kind !== 'recover' && check.data !== true) throw new Error('기존 기록을 다시 불러와 주세요.')
       if (check.data === true) await restorePendingWrites(supabase, user.id)
       clearIsolated()
-      localStorage.setItem(MARKER, JSON.stringify({kind, provider, sourceId:user.id, started:Date.now()}))
+      localStorage.setItem(MARKER, JSON.stringify({
+        kind,
+        provider,
+        sourceId:user.id,
+        started:Date.now()
+      }))
+
       const options = {redirectTo:REDIRECT, skipBrowserRedirect:true, queryParams:provider === 'google' ? {prompt:'select_account'} : {}}
       const result = kind === 'link' ? await supabase.auth.linkIdentity({provider, options}) : await getNativeRestoreClient().auth.signInWithOAuth({provider, options})
       if (result.error || !result.data?.url) throw result.error || new Error('인증 URL 없음')
@@ -118,7 +144,7 @@ export function useNativeRecordBackup() {
     let disposed = false, listeners = []
     async function callback(event) {
       let url, pending
-      try { url = new URL(event.url); pending = JSON.parse(localStorage.getItem(MARKER) || 'null') } catch { return }
+      try { url = new URL(event.url); pending = readPending() } catch { return }
       if (url.protocol !== 'com.cineclue.app:' || url.hostname !== 'auth' || !pending || handling.current) return
       handling.current = true; lock.current = true; setBusy(true); clearTimeout(cancelTimer.current)
       let reload = false
@@ -151,14 +177,14 @@ export function useNativeRecordBackup() {
           const {data,error} = await isolated.auth.exchangeCodeForSession(code)
 
           if (error || !data?.session || !data?.user) {
-            throw error || new Error('Google 인증 실패')
+            throw error || new Error(providerName(pending.provider) + ' 인증 실패')
           }
 
           if (
             data.user.id !== pending.sourceId ||
-            !data.user.identities?.some(i => i.provider === 'google')
+            !data.user.identities?.some(i => i.provider === pending.provider)
           ) {
-            throw new Error('기존에 연동했던 Google 계정을 선택해 주세요.')
+            throw new Error('기존에 연동했던 ' + providerName(pending.provider) + ' 계정을 선택해 주세요.')
           }
 
           const profile = await isolated.from('characters')
@@ -239,7 +265,7 @@ export function useNativeRecordBackup() {
       } catch(e) {
         await Browser.close().catch(()=>{})
         if (pending.kind === 'reauth') {
-          alert(e.message || 'Google 재인증 실패')
+          alert(e.message || providerName(pending.provider) + ' 재인증 실패')
           return
         }
         await askDialog({
@@ -269,8 +295,9 @@ export function useNativeRecordBackup() {
     setup().catch(console.error)
     return ()=>{disposed=true; clearTimeout(cancelTimer.current); listeners.forEach(l=>l.remove())}
   }, [])
-  async function unlinkGoogle() {
-    if (!Capacitor.isNativePlatform() || lock.current) return
+  async function unlinkProvider(provider) {
+    if (!Capacitor.isNativePlatform() || lock.current || !providers.includes(provider)) return
+
     lock.current = true
     setBusy(true)
 
@@ -283,8 +310,8 @@ export function useNativeRecordBackup() {
         throw new Error('현재 계정을 확인할 수 없습니다.')
       }
 
-      if (!user.identities?.some(i => i.provider === 'google')) {
-        throw new Error('Google 연동 계정이 아닙니다.')
+      if (!user.identities?.some(i => i.provider === provider)) {
+        throw new Error(providerName(provider) + ' 연동 계정이 아닙니다.')
       }
 
       const check = await supabase.rpc('cineclue_check_session')
@@ -292,7 +319,17 @@ export function useNativeRecordBackup() {
         throw new Error('활성 세션이 아닙니다.')
       }
 
-      if (!window.confirm('계정 연동을 해제하시겠습니까?\n현재 게임 기록은 유지됩니다.\n단, 앱 삭제 또는 기기 변경 시 기록을 복구할 수 없습니다.')) return
+      const remaining = (user.identities || []).filter(
+        i => providers.includes(i.provider) && i.provider !== provider
+      )
+
+      const message = remaining.length
+        ? providerName(provider) + ' 계정 연동을 해제하시겠습니까?\n현재 게임 기록은 유지되며, ' +
+          remaining.map(i => providerName(i.provider)).join(', ') +
+          ' 계정으로 기록을 불러올 수 있습니다.'
+        : '모든 계정 연동을 해제하시겠습니까?\n현재 기기의 게임 기록은 유지됩니다.\n단, 앱 삭제 또는 기기 변경 시 기록을 복구할 수 없습니다.'
+
+      if (!window.confirm(message)) return
 
       await restorePendingWrites(supabase, user.id)
 
@@ -310,7 +347,7 @@ export function useNativeRecordBackup() {
 
 
       if (prepared.data.reused === false) {
-        alert('보관 해제 준비가 완료되었습니다.\nGoogle 계정으로 다시 인증한 후 보관 해제를 다시 진행해 주세요.')
+        alert('연동 해제 준비가 완료되었습니다.\n' + providerName(provider) + ' 계정으로 다시 인증한 후 연동 해제를 다시 진행해 주세요.')
         window.location.reload()
         return
       }
@@ -323,11 +360,11 @@ export function useNativeRecordBackup() {
       if (preparedUser.error) throw preparedUser.error
 
       const verified = preparedUser.data?.user
-      const google = verified?.identities?.find(i => i.provider === 'google')
+      const identity = verified?.identities?.find(i => i.provider === provider)
 
       if (
         verified?.id !== user.id ||
-        !google ||
+        !identity ||
         !verified.identities?.some(i => i.provider === 'email')
       ) {
         throw new Error('서버 준비 후 인증 정보 확인 실패')
@@ -338,7 +375,7 @@ export function useNativeRecordBackup() {
         throw new Error('현재 연결을 다시 확인해 주세요.')
       }
 
-      const result = await supabase.auth.unlinkIdentity(google)
+      const result = await supabase.auth.unlinkIdentity(identity)
       if (result.error) throw result.error
 
       const after = await supabase.auth.getUser()
@@ -346,7 +383,7 @@ export function useNativeRecordBackup() {
 
       if (
         after.data.user.id !== user.id ||
-        after.data.user.identities?.some(i => i.provider === 'google') ||
+        after.data.user.identities?.some(i => i.provider === provider) ||
         !after.data.user.identities?.some(i => i.provider === 'email')
       ) {
         throw new Error('연동 해제 후 인증 상태 확인 실패')
@@ -359,13 +396,29 @@ export function useNativeRecordBackup() {
 
       if (
         refreshedUser?.id !== user.id ||
-        refreshedUser.identities?.some(i => i.provider === 'google') ||
+        refreshedUser.identities?.some(i => i.provider === provider) ||
         !refreshedUser.identities?.some(i => i.provider === 'email')
       ) {
         throw new Error('세션 갱신 후 인증 상태 확인 실패')
       }
 
-      alert('계정 연동이 해제되었습니다. 기존 기록은 유지됩니다.')
+      const remainingSNS = (refreshedUser.identities || []).filter(
+        i => providers.includes(i.provider)
+      )
+
+      if (remainingSNS.length) {
+        alert(
+          providerName(provider) + ' 계정 연동이 해제되었습니다.\n' +
+          remainingSNS.map(i => providerName(i.provider)).join(', ') +
+          ' 계정으로 게임 기록을 불러올 수 있습니다.'
+        )
+      } else {
+        alert(
+          '모든 계정 연동이 해제되었습니다.\n' +
+          '현재 게임 기록은 유지됩니다.\n' +
+          '게임 기록을 안전하게 보관하려면 계정을 다시 연동해 주세요.'
+        )
+      }
       window.location.reload()
     } catch (e) {
       alert('연동 해제 상태를 확인해 주세요. 문제가 지속되면 다시 시도해 주세요.')
@@ -375,5 +428,5 @@ export function useNativeRecordBackup() {
     }
   }
 
-  return {busy, isBusy: () => lock.current, start, unlinkGoogle, reauthenticate, dialog, resolveDialog}
+  return {busy, isBusy: () => lock.current, start, unlinkProvider, unlinkGoogle: () => unlinkProvider('google'), reauthenticate, dialog, resolveDialog}
 }

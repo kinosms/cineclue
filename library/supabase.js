@@ -3,7 +3,7 @@ import { monitoredFetch } from './networkManager'
 
 export const ENABLE_SOCIAL_LOGIN = false
 // Temporary web-only PKCE callback for the designated linking test.
-export const LINK_TEST_USER = '0339a3b5-cd08-490f-a76c-bd98ed9edeab'
+export const LINK_TEST_USER = '7ddf4f59-f884-4efc-bb32-62af74111061'
 export const KAKAO_TEST_USER = 'e9b73dd8-4917-4e45-b37c-164cddd30df8'
 export const LINK_TEST_USERS = [LINK_TEST_USER, KAKAO_TEST_USER]
 export const testProvider = id => id === KAKAO_TEST_USER ? 'kakao' : 'google'
