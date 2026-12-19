@@ -989,7 +989,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                     <div style={{
                       fontSize: '0.95rem',
 
-                      fontWeight: 500,
+                      fontWeight: isAction ? 700 : 500,
 
                       lineHeight: 1.55,
 
@@ -1283,7 +1283,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
                               : skin.colors.answerShadow,
 
-                        fontWeight: 700,
+                          fontWeight: isAction ? 800 : 700,
                           opacity: lockChoice ? 0.4 : 1,
                           pointerEvents: lockChoice ? 'none' : 'auto',
                           transition: 'opacity 0.2s ease, transform 0.12s ease, box-shadow 0.12s ease',

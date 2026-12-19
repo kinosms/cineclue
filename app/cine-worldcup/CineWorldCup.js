@@ -275,7 +275,7 @@ function WorldCupGame(){
       </>:<>
       <button type="button" className="cw-back cw-back-button" onClick={reset}>선택 화면으로</button>
       <header className="cw-game-header"><small className="cw-brand">씨네월드컵</small><h1 className="cw-topic">{summary}</h1><p className="cw-match-number">{roundLabel} · {game.done+1}/{game.total}</p></header>
-      <div className={`cw-clock ${remaining<=2000?'cw-urgent':''}`}><strong>{Math.ceil(remaining/1000)}</strong><div className="cw-track"><div style={{width:`${remaining/50}%`}}/></div></div>
+      <div className={`cw-clock ${remaining<=2000?'cw-urgent':''}`} style={{visibility:['waiting','round','intro'].includes(phase)?'hidden':'visible'}}><strong>{Math.ceil(remaining/1000)}</strong><div className="cw-track"><div style={{width:`${remaining/50}%`}}/></div></div>
       <div key={`${game.round}-${game.done}-${game.queue[0].movie_id}-${game.queue[1].movie_id}-${attempt}`} className={`cw-match cw-phase-${phase.replace('-auto','-win')}`} style={{"--cw-pair-ratio":posterRatio}}>
         {phase==='round'&&<div className={`cw-round-card cw-round-color-${game.round}`} role="status"><h2>{roundLabel}</h2><p>{roundDescription}</p></div>}
         {phase!=='waiting'&&phase!=='round'&&<><Poster movie={game.queue[0]} side="left" onImpact={()=>{if(!inactive.current&&!exiting.current)playSound('posterImpact',0.35)}} disabled={phase!=='play'} onClick={()=>finish(0)}/><span className="cw-vs">VS</span><Poster movie={game.queue[1]} side="right" onImpact={()=>{if(!inactive.current&&!exiting.current)playSound('posterImpact',0.35)}} disabled={phase!=='play'} onClick={()=>finish(1)}/></>}
