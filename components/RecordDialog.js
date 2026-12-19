@@ -42,6 +42,25 @@ export default function RecordDialog({dialog, onResolve}) {
           {dialog.title}
         </h2>
 
+        {dialog.loading && (
+          <>
+            <style>{`
+              @keyframes cineclueRecordSpin {
+                to { transform: rotate(360deg); }
+              }
+            `}</style>
+            <div role="status" aria-label="처리 중" style={{
+              width:30,
+              height:30,
+              margin:'20px auto',
+              border:'3px solid #e4d5b9',
+              borderTopColor:'#a77920',
+              borderRadius:'50%',
+              animation:'cineclueRecordSpin .8s linear infinite'
+            }}/>
+          </>
+        )}
+
         {dialog.profile && (
           <div style={{
             background:'#fffaf0',
@@ -66,6 +85,7 @@ export default function RecordDialog({dialog, onResolve}) {
           {dialog.message}
         </p>
 
+        {!dialog.loading && (
         <div style={{display:'flex',gap:8}}>
           {dialog.confirm && (
             <button style={button} onClick={()=>onResolve(false)}>
@@ -75,9 +95,10 @@ export default function RecordDialog({dialog, onResolve}) {
           <button
             style={{...button,background:'#a77920',color:'#fff'}}
             onClick={()=>onResolve(true)}>
-            {dialog.confirm ? '불러오기' : '확인'}
+            {dialog.confirmLabel || (dialog.confirm ? '불러오기' : '확인')}
           </button>
         </div>
+        )}
       </div>
     </div>
   )

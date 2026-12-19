@@ -863,36 +863,32 @@ return () => {
                   flexShrink: 0,
 
                   background:
-
-                  r.max_streak >= 20
-
-                    ? (isHorrorParty ? '#39263F' : '#38145C')
-
-                    : r.max_streak >= 10
-
-                      ? (isHorrorParty ? '#632923' : '#A82C18')
-
-                      : r.max_streak >= 5
-
-                        ? (isHorrorParty ? '#493824' : '#FFD580')
-
-                        : (isHorrorParty ? '#38302D' : '#E5E0D5'),
-
-                      color:
-
-                        r.max_streak >= 20 ? '#F0C2FF' :
-
-                        r.max_streak >= 10 ? '#FFE6C0' :
-
-                        r.max_streak >= 5
-
-                          ? (isHorrorParty ? '#D9B879' : '#805000')
-
-                          : (isHorrorParty ? '#BDB0A5' : '#655B4C'),
-
-                                      border: 'none',
-
-                                      boxShadow: 'none',
+                    r.max_streak >= 100
+                      ? 'linear-gradient(115deg,#7928CA,#D82C76,#B85B00,#087C83,#344BC1)'
+                      : r.max_streak >= 50
+                        ? 'linear-gradient(135deg,#650018,#C51B30,#8A0018)'
+                        : r.max_streak >= 30
+                          ? 'linear-gradient(135deg,#9C3100,#D96A00,#A83800)'
+                          : r.max_streak >= 10
+                            ? 'linear-gradient(135deg,#765000,#C59124,#765000)'
+                            : r.max_streak >= 5
+                              ? (isHorrorParty ? '#493824' : '#FFD580')
+                              : (isHorrorParty ? '#38302D' : '#E5E0D5'),
+                  color:
+                    r.max_streak >= 10 ? '#FFF8DE' :
+                    r.max_streak >= 5
+                      ? (isHorrorParty ? '#D9B879' : '#805000')
+                      : (isHorrorParty ? '#BDB0A5' : '#655B4C'),
+                  border:
+                    r.max_streak >= 100 ? '1px solid #FFE69A' :
+                    r.max_streak >= 50 ? '1px solid #FF7185' :
+                    r.max_streak >= 30 ? '1px solid #FFB15C' :
+                    r.max_streak >= 10 ? '1px solid #E7C36A' : 'none',
+                  boxShadow:
+                    r.max_streak >= 100 ? '0 0 8px #EBAAFFAA,0 0 4px #FFE69A' :
+                    r.max_streak >= 50 ? '0 0 7px #FF304C99' :
+                    r.max_streak >= 30 ? '0 0 5px #FF850077' :
+                    r.max_streak >= 10 ? '0 0 3px #FFD76A55' : 'none',
                                       }}>
                                         {r.max_streak >= 10 ? '🔥' : (
 

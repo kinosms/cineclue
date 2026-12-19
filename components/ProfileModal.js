@@ -716,7 +716,37 @@ if (!showProfile) return null
                         overflowWrap: 'anywhere',
                         userSelect: 'text'
                       }}>
-                        ID: {currentUser?.userId || '-'}
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 6
+                        }}>
+                          <span>ID: {currentUser?.userId || '-'}</span>
+                          {Capacitor.isNativePlatform() && (
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              whiteSpace: 'nowrap'
+                            }}>
+                              {!authUser ? '확인 중' :
+                                authUser.identities?.some(i => i.provider === 'google') ? (
+                                  <>
+                                    <img src="/google.webp" alt="구글"
+                                      style={{width:11,height:11,objectFit:'contain'}} />
+                                    <span>연동</span>
+                                  </>
+                                ) : authUser.identities?.some(i => i.provider === 'kakao') ? (
+                                  <>
+                                    <img src="/kakao.webp" alt="카카오톡"
+                                      style={{width:11,height:11,objectFit:'contain'}} />
+                                    <span>연동</span>
+                                  </>
+                                ) : '미연동'}
+                            </span>
+                          )}
+                        </span>
                       </div>}
 
                       {/* 레벨바 영역 */}

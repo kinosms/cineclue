@@ -13,6 +13,8 @@ import {
   setSfxEnabled
 } from '../library/audioManager'
 
+import SNSButton, { SNS_SERVICES } from './SNSButton'
+
 export default function SettingsMenu(props) {
 
   const {
@@ -29,7 +31,7 @@ export default function SettingsMenu(props) {
     setBgmOn,
     sfxOn,
     setSfxOn,
-    screen, 
+    screen,
     onOpenDeveloper,
     largeIcon = false
   } = props
@@ -56,6 +58,7 @@ export default function SettingsMenu(props) {
   const [recordProvider, setRecordProvider] = useState('Google')
   const [recordDialog, setRecordDialog] = useState(false)
   const [recordChoice, setRecordChoice] = useState(false)
+  useEffect(()=>{ if (!props.nativeRecord?.busy || props.nativeRecord?.dialog) setRecordChoice(false) }, [props.nativeRecord?.busy, props.nativeRecord?.dialog])
   const [localPreview, setLocalPreview] = useState(false)
   useEffect(() => {
     setLocalPreview(!window.Capacitor?.isNativePlatform?.() && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname))
@@ -323,7 +326,7 @@ export default function SettingsMenu(props) {
             }}>
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px',borderBottom:'1px solid #d9c7a4',flexShrink:0}}>
                 <strong style={{color:'#33271b'}}>설정</strong>
-                <button aria-label="닫기" disabled={resetBusy || linkTestBusy || restoreBusy || props.nativeRecord?.busy} onClick={() => {setSettingsPage(null);setShowSettings(false)}} 
+                <button aria-label="닫기" disabled={resetBusy || linkTestBusy || restoreBusy || props.nativeRecord?.busy} onClick={() => {setSettingsPage(null);setShowSettings(false)}}
                 style={{
                   display: 'flex',
 
@@ -747,9 +750,9 @@ export default function SettingsMenu(props) {
                     <div style={{borderTop:'1px solid #d9c7a4',paddingTop:14,marginTop:16}}>
                       <div style={{fontSize:16,fontWeight:800,color:'#33271b'}}>게임 기록 보관</div>
                       <p style={{fontSize:12,lineHeight:1.7,color:'#685b49'}}>기기를 바꾸거나 앱을 다시 설치해도 지금까지의 게임 기록을 이어갈 수 있습니다.</p>
-                      {!props.authUser ? <p>계정 확인 중…</p> : !props.authUser.identities?.some(i => ['google','kakao'].includes(i.provider)) ? ['google','kakao'].map(provider => <button key={provider} disabled={props.nativeRecord.busy || resetBusy} style={{...recordButton,background:provider==='kakao'?'#fee500':'#fff'}} onClick={()=>props.nativeRecord.start('link',provider)}>{provider==='google'?'Google':'카카오'} 계정 연동</button>) : <p style={{fontSize:12,color:'#355b38',fontWeight:700,margin:'8px 0'}}>✓ {props.authUser.identities.filter(i => ['google','kakao'].includes(i.provider)).map(i => i.provider === 'kakao' ? '카카오' : 'Google').join(', ')} 계정 연동 완료</p>}
+                      {!props.authUser ? <p>계정 확인 중…</p> : !props.authUser.identities?.some(i => ['google','kakao'].includes(i.provider)) ? SNS_SERVICES.map(service => <SNSButton key={service.id} service={service} label="계정 연동하기" loading={props.nativeRecord.operation === `link:${service.id}`} disabled={props.nativeRecord.busy || resetBusy} onClick={()=>props.nativeRecord.start('link',service.id)}/>) : <p style={{fontSize:12,color:'#355b38',fontWeight:700,margin:'8px 0'}}>{SNS_SERVICES.filter(service=>props.authUser.identities.some(i=>i.provider===service.id)).map(service=><span key={service.id} style={{display:'flex',alignItems:'center',gap:5}}><img src={service.icon} alt="" style={{width:14,height:14,objectFit:'contain'}}/>{service.name} 계정 연동 완료</span>)}</p>}
                       {props.authUser && <button disabled={props.nativeRecord.busy || resetBusy} style={recordButton} onClick={()=>setRecordChoice(true)}>기존 게임 기록 불러오기</button>}
-                      {recordChoice && <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{width:'calc(100% - 40px)',maxWidth:300,boxSizing:'border-box',background:'#f8f1e3',padding:18,borderRadius:16,wordBreak:'keep-all',fontSize:13,color:'#33271b'}}><strong style={{fontSize:15}}>기존 게임 기록 불러오기</strong>{['google','kakao'].map(provider=><button key={provider} disabled={props.nativeRecord.busy} style={recordButton} onClick={()=>{setRecordChoice(false);props.nativeRecord.start('restore',provider)}}>{provider==='google'?'Google':'카카오'} 계정으로 불러오기</button>)}<button style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button></div></div>}
+                      {recordChoice && <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:150,background:'rgba(0,0,0,.65)',display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{width:'calc(100% - 40px)',maxWidth:300,boxSizing:'border-box',background:'#f8f1e3',padding:18,borderRadius:16,wordBreak:'keep-all',fontSize:13,color:'#33271b'}}><strong style={{fontSize:15}}>기존 게임 기록 불러오기</strong>{SNS_SERVICES.map(service=><SNSButton key={service.id} service={service} label="계정으로 불러오기" loading={props.nativeRecord.operation === `restore:${service.id}`} disabled={props.nativeRecord.busy || resetBusy} onClick={()=>{props.nativeRecord.start('restore',service.id)}}/>)}<button disabled={props.nativeRecord.busy} style={recordButton} onClick={()=>setRecordChoice(false)}>취소</button></div></div>}
                       {['google','kakao'].filter(provider =>
                         props.authUser?.identities?.some(i => i.provider === provider)
                       ).map(provider => (
@@ -759,10 +762,10 @@ export default function SettingsMenu(props) {
                           style={recordButton}
                           onClick={()=>props.nativeRecord.unlinkProvider(provider)}
                         >
-                          {provider === 'kakao' ? '카카오' : 'Google'} 계정 연동 해제
+                          {provider === 'kakao' ? '카카오톡' : '구글'} 계정 연동 해제
                         </button>
                       ))}
-                      {props.nativeRecord.busy && <p style={{fontSize:12,color:'#685b49',margin:'8px 0'}}>인증 처리 중…</p>}
+
                     </div>
                   )}
                   {localPreview && linkTestUser?.is_anonymous && (

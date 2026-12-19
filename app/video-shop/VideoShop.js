@@ -78,10 +78,9 @@ useEffect(()=>{
  const [worldcupNotice,setWorldcupNotice]=useState(null)
  const [appRequired,setAppRequired]=useState(false)
  const worldcupBusy=useRef(false), worldcupRequest=useRef(null)
- const worldcupEnabled=Capacitor.getPlatform()!=='ios'
  useEffect(()=>()=>{const request=worldcupRequest.current;worldcupRequest.current=null;request?.abort()},[])
  async function openWorldcup(){
-  if(worldcupBusy.current||!worldcupEnabled||show||trailer||profileOpen||worldcupNotice||appRequired)return
+  if(worldcupBusy.current||show||trailer||profileOpen||worldcupNotice||appRequired)return
   if(!Capacitor.isNativePlatform()){playSound('click');document.activeElement?.blur();setAppRequired(true);return}
   worldcupBusy.current=true
   playSound('click');document.activeElement?.blur()
@@ -181,7 +180,7 @@ useEffect(()=>{
  return <main className={`vs-shell${keyboardHeight > 0 ? ' vs-keyboard-open' : ''}`} style={{'--vs-keyboard-height':`${keyboardHeight}px`}}>
   <div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}>
     <img className="vs-bg" src={base+'background.webp'} alt=""/>
-    <a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a><VideoShopDisplay onClick={worldcupEnabled?openWorldcup:undefined} disabled={show||!!trailer||profileOpen||!!worldcupNotice||appRequired}/>
+    <a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a><VideoShopDisplay onClick={openWorldcup} disabled={show||!!trailer||profileOpen||!!worldcupNotice||appRequired}/>
  <img className="vs-keeper" src={base+sprite+'.webp'} alt="영맨"/>
  <img
 

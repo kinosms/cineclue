@@ -2,6 +2,7 @@
 import { App } from '@capacitor/app'
 import { useNativeRecordBackup } from '../library/nativeRecordBackup'
 import RecordDialog from '../components/RecordDialog'
+import SNSButton, { SNS_SERVICES } from '../components/SNSButton'
 import { Browser } from '@capacitor/browser'
 import { useState, useEffect, useRef } from 'react'
 import { saveOnce, restorePendingWrites, pausePendingWrites, resumePendingWrites, discardPendingWrites } from '../library/pendingWrites'
@@ -787,6 +788,7 @@ export default function CineClue() {
   const [authConnectionLost, setAuthConnectionLost] = useState(false)
   const AUTH_OWNER_KEY = 'cineclue_auth_owner'
   const [recoveryBusy, setRecoveryBusy] = useState(false)
+  const [newGameConfirm, setNewGameConfirm] = useState(false)
   const recoveryLock = useRef(false)
 
   useEffect(() => {
@@ -862,7 +864,6 @@ export default function CineClue() {
   }
   async function startBlockedNewGame() {
     if (recoveryLock.current || (!localRecovery() && !Capacitor.isNativePlatform())) return
-    if (!window.confirm('기존 기록은 유지됩니다.\n새 게임을 시작하시겠습니까?')) return
     recoveryLock.current=true; setRecoveryBusy(true)
     try {
       const {data,error} = await supabase.auth.getUser()
@@ -917,7 +918,7 @@ export default function CineClue() {
     if (!localRecovery() && !Capacitor.isNativePlatform()) return
     let disposed=false, checking=false
     async function check() {
-      if (disposed || checking || recoveryLock.current) return
+      if (disposed || checking || recoveryLock.current || nativeRecord.isBusy()) return
       checking=true
       try {
         const {data}=await supabase.auth.getSession()
@@ -937,14 +938,20 @@ export default function CineClue() {
 
         if (!Capacitor.isNativePlatform() && !LINK_TEST_USERS.includes(data.session.user.id)) return
         const result=await supabase.rpc('cineclue_check_session')
-        if (!disposed && !result.error && result.data===false) setSessionBlocked(true)
+        if (!disposed && !recoveryLock.current && !nativeRecord.isBusy() && !result.error && result.data===false) setSessionBlocked(true)
       } catch(e) { console.warn('Session check:',e) }
       finally { checking=false }
     }
     const timer=setInterval(check,5000)
     window.addEventListener('focus',check)
+    window.addEventListener('cineclue-auth-recheck',check)
     void check()
-    return ()=>{disposed=true;clearInterval(timer);window.removeEventListener('focus',check)}
+    return ()=>{
+      disposed=true
+      clearInterval(timer)
+      window.removeEventListener('focus',check)
+      window.removeEventListener('cineclue-auth-recheck',check)
+    }
   }, [])
 
   useEffect(() => {
@@ -3485,7 +3492,7 @@ useEffect(() => {
 
 
   async function prepareIntro() {
-    if (introRunRef.current) return
+    if (introRunRef.current || nativeRecord.isBusy()) return
     introRunRef.current = true
     setIntroReady(false)
     setIntroProgress(0)
@@ -3534,14 +3541,14 @@ useEffect(() => {
   }
 
   useEffect(() => {
-    if (!sessionBlocked && !authConnectionLost && screen === 'intro' && authChecked && !isRestoring && !hasNetworkError && !introReady) {
+    if (!nativeRecord.handoffRecovering && !nativeRecord.isBusy() && !sessionBlocked && !authConnectionLost && screen === 'intro' && authChecked && !isRestoring && !hasNetworkError && !introReady) {
       prepareIntro()
     }
     if (screen !== 'intro') setIntroReady(false)
-  }, [screen, authChecked, isRestoring, hasNetworkError, introReady, sessionBlocked, authConnectionLost])
+  }, [screen, authChecked, isRestoring, hasNetworkError, introReady, sessionBlocked, authConnectionLost, nativeRecord.handoffRecovering, nativeRecord.busy])
 
   function enterCharacterScreen() {
-    if (!introReady || isEnteringRef.current) return
+    if (!introReady || isEnteringRef.current || nativeRecord.isBusy()) return
     setScreen('grade')
   }
 
@@ -5497,6 +5504,11 @@ const goNextCastingQuiz = () => {
         setResults(r => [...r, {
           ...m,
           correct: true,
+          // Capture mission membership before the result/achievement refresh.
+          missionPoster: Capacitor.isNativePlatform() && trophyReady &&
+            trophyData.rows.some(mission => mission.mission_type === 'movie_set' &&
+              mission.completed !== true && (mission.slots || []).some(slot =>
+                !slot.owned && String(slot.movie_id) === String(m.id))),
           hintUsed: sh,
           score: gained,
           combo: appliedMode,
@@ -6295,10 +6307,17 @@ useEffect(() => {
   
 
   useEffect(() => {
-    if (nativeRecord.dialog && (authConnectionLost || sessionBlocked)) {
+    if (nativeRecord.dialog && !nativeRecord.dialog.loading && (sessionBlocked || (authConnectionLost && !nativeRecord.dialog.recovery))) {
       nativeRecord.resolveDialog(false)
     }
   }, [authConnectionLost, sessionBlocked, nativeRecord.dialog])
+
+  if (nativeRecord.dialog?.loading) return (
+    <RecordDialog
+      dialog={nativeRecord.dialog}
+      onResolve={() => {}}
+    />
+  )
 
   if (authConnectionLost && !sessionBlocked) return (
     <div role="alertdialog" aria-modal="true"
@@ -6315,15 +6334,13 @@ useEffect(() => {
           style={{width:'100%',padding:12,fontSize:13,marginTop:12,border:0,borderRadius:8,background:'#a77920',color:'#fff',fontWeight:700}}>
           {recoveryBusy ? '연결 확인 중…' : '다시 연결하기'}
         </button>
-        {Capacitor.isNativePlatform() && ['google','kakao'].map(provider => (
-          <button
-            key={provider}
+        {Capacitor.isNativePlatform() && SNS_SERVICES.map(service => (
+          <SNSButton key={service.id} service={service} label="계정으로 다시 인증하기"
+            loading={nativeRecord.operation === `reauth:${service.id}`}
             disabled={recoveryBusy || nativeRecord.busy}
-            onClick={()=>nativeRecord.reauthenticate(provider)}
-            style={{width:'100%',padding:12,fontSize:13,marginTop:8,border:'1px solid #a77920',borderRadius:8,background:provider==='kakao'?'#fee500':'#fffaf0',color:'#33271b',fontWeight:700}}>
-            {nativeRecord.busy ? '인증 처리 중…' : (provider==='kakao'?'카카오':'Google') + ' 계정으로 다시 인증하기'}
-          </button>
+            onClick={()=>nativeRecord.reauthenticate(service.id)}/>
         ))}
+        <RecordDialog dialog={nativeRecord.dialog?.recovery ? nativeRecord.dialog : null} onResolve={nativeRecord.resolveDialog}/>
       </div>
     </div>
   )
@@ -6341,7 +6358,8 @@ useEffect(() => {
           <strong>설정 &gt; 게임 기록 보관<br/>
           &gt; 기존 게임 기록 불러오기</strong>
         </p>
-        <button disabled={recoveryBusy || nativeRecord.busy} onClick={startBlockedNewGame} style={{width:'100%',padding:12,fontSize:13,marginTop:10,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>새 게임 시작</button>
+        <button disabled={recoveryBusy || nativeRecord.busy} onClick={()=>setNewGameConfirm(true)} style={{width:'100%',padding:12,fontSize:13,marginTop:10,border:'1px solid #a77920',borderRadius:8,background:'#fffaf0',color:'#33271b',fontWeight:700}}>새 게임 시작</button>
+        <RecordDialog dialog={newGameConfirm ? {title:"새 게임 시작",message:"기존 기록은 유지됩니다.\n새 게임을 시작하시겠습니까?",confirm:true,confirmLabel:"새 게임 시작"} : null} onResolve={value=>{setNewGameConfirm(false);if(value) void startBlockedNewGame()}}/>
       </div>
     </div>
   )

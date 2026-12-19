@@ -31,12 +31,12 @@ function resumeMain(g, ranked) {
   const ranks=[...(g.ranks||[])]; ranked.forEach((m,i)=>{ranks[g.placementRank-1+i]=m})
   return newRound(g.resume.movies,g.resume.round,{...g,ranks,placementRank:null,placementEnd:null,resume:null})
 }
-export function advance(game, choice) {
+export function advance(game, choice, timing={}) {
   const [a,b,...rest]=game.queue
   if(!a||!b)return game
   const next={...game,queue:rest,winners:[...game.winners],deferred:[...game.deferred],losers:[...game.losers],matches:[...(game.matches||[])]}
   if(choice===null)next.deferred.push(a,b)
-  else {const w=choice===0?a:b,l=choice===0?b:a;next.winners.push(w);next.losers.push(l);next.done++;next.matches.push({round:game.round,placement:game.placementRank||null,left:a.movie_id,right:b.movie_id,winner:w.movie_id})}
+  else {const w=choice===0?a:b,l=choice===0?b:a;next.winners.push(w);next.losers.push(l);next.done++;next.matches.push({round:game.round,placement:game.placementRank||null,left:a.movie_id,right:b.movie_id,winner:w.movie_id,...timing})}
   if(next.queue.length)return next
   if(next.deferred.length)return {...next,queue:shuffle(next.deferred),deferred:[]}
   if(game.round===6){

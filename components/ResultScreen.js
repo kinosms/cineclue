@@ -161,6 +161,7 @@ const flightLayerRef = useRef(null)
 const [loadedPosters, setLoadedPosters] = useState({})
 const [revealStarted, setRevealStarted] = useState(false)
 const [revealFinished, setRevealFinished] = useState(false)
+const [missionRevealDone, setMissionRevealDone] = useState({})
 const [showResultButtons, setShowResultButtons] = useState(false)
 const [animatedScore, setAnimatedScore] = useState(null)
 const latestDisplayScore = useRef(displayScore)
@@ -691,6 +692,9 @@ const sortedRanking = [...patchedRanking].sort(
                   }
                   const isCorrect = r.correct === true
                   const isRevealed = isCorrect || showAnswers.includes(r.id)
+                  const isMissionPoster = isCorrect && r.missionPoster === true && !!r.poster_path
+                  const showMissionBorder = isMissionPoster &&
+                    (skipResultAnimation || missionRevealDone[i] || revealFinished)
                   const hasMovieInfo =
                     r.tmdb_id ||
                     r.poster_path ||
@@ -699,6 +703,12 @@ const sortedRanking = [...patchedRanking].sort(
                   return (
                     <div
                       key={i}
+                      onAnimationEnd={e => {
+                        if (isMissionPoster && e.target === e.currentTarget &&
+                            e.animationName.startsWith('posterImpact')) {
+                          setMissionRevealDone(prev => prev[i] ? prev : { ...prev, [i]: true })
+                        }
+                      }}
                       onClick={() => {
                         if (!isRevealed || !hasMovieInfo) return
 
@@ -800,6 +810,25 @@ const sortedRanking = [...patchedRanking].sort(
                           background: 'linear-gradient(to bottom, transparent 45%, rgba(0,0,0,.95) 100%)',
                           pointerEvents: 'none'
                         }} />
+                      )}
+
+                      {/* Mission poster: one perimeter sweep, then a quiet gold outline. */}
+                      {showMissionBorder && (
+                        <div aria-hidden="true" className="mission-poster-outline" style={{
+                          position: 'absolute', inset: 0, borderRadius: 9,
+                          boxShadow: 'inset 0 0 0 1.5px rgba(255,209,112,.9)',
+                          pointerEvents: 'none', zIndex: 1
+                        }}>
+                          {!skipResultAnimation && (
+                            <svg viewBox="0 0 100 150" preserveAspectRatio="none"
+                              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+                              <rect className="mission-poster-sweep" x="2" y="2" width="96" height="146"
+                                rx="7" fill="none" stroke="#FFF1B5" strokeWidth="2.5"
+                                vectorEffect="non-scaling-stroke" pathLength="100"
+                                strokeDasharray="18 82" strokeLinecap="round" />
+                            </svg>
+                          )}
+                        </div>
                       )}
 
                       {/* 문제 번호 */}
@@ -1120,6 +1149,20 @@ const sortedRanking = [...patchedRanking].sort(
   }
 
 }
+
+ .mission-poster-sweep {
+   animation: missionPosterSweep 1s linear both;
+   filter: drop-shadow(0 0 2px #FFD36B);
+ }
+ @keyframes missionPosterSweep {
+   0% { stroke-dashoffset: 0; opacity: 0; }
+   12% { opacity: 1; }
+   82% { opacity: 1; }
+   100% { stroke-dashoffset: -100; opacity: 0; }
+ }
+ @media (prefers-reduced-motion: reduce) {
+   .mission-poster-sweep { animation: none; opacity: 0; }
+ }
 
 @keyframes posterImpact {
 

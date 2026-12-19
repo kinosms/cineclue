@@ -45,10 +45,10 @@ export default function VideoShopDisplay({onClick,disabled=false} = {}){
    // Reuse the existing ranking RPC, with at most three requests in flight.
    for(let i=0;i<combinations.length&&!stopped;i+=3){
     const batch=await Promise.all(combinations.slice(i,i+3).map(async({p,g})=>{
-     try{const {data,error}=await supabase.rpc('cineclue_worldcup_ranking',{p_genre:g.key,p_period:p.key}).abortSignal(controller.signal);if(error)throw error;if(data?.genre!==g.key||data?.period!==p.key||!Array.isArray(data.movies))return null;const movies=data.movies.slice(0,10);if(!movies.length)return null;return {label:`${p.key==='all'?'역대':p.label} ${g.key==='all'?'영화':g.label} TOP 10`,movies}}catch{failures++;return null}
+     try{const {data,error}=await supabase.rpc('cineclue_worldcup_ranking',{p_genre:g.key,p_period:p.key}).abortSignal(controller.signal);if(error)throw error;if(data?.genre!==g.key||data?.period!==p.key||!Array.isArray(data.movies))return null;const movies=data.movies.slice(0,10);if(!movies.length)return null;return {label:`${p.key==='all'?'역대':p.label} ${g.key==='all'?'영화':g.label} TOP 10`,movies,lastPlayedAt:Date.parse(data.last_played_at)||0}}catch{failures++;return null}
     }));found.push(...batch.filter(Boolean))
    }
-   if(stopped)return;pages=found.flatMap(({label,movies})=>[0,6].filter(offset=>movies.length>offset).map(offset=>({label,movies:movies.slice(offset,offset+6),offset})));index=0;current=frame(pages[0]||{message:failures?'랭킹을 불러오지 못했어요':'아직 집계된 랭킹이 없어요'});paint(current);schedule()
+   if(stopped)return;found.sort((a,b)=>b.lastPlayedAt-a.lastPlayedAt);pages=found.flatMap(({label,movies})=>[0,6].filter(offset=>movies.length>offset).map(offset=>({label,movies:movies.slice(offset,offset+6),offset})));index=0;current=frame(pages[0]||{message:failures?'랭킹을 불러오지 못했어요':'아직 집계된 랭킹이 없어요'});paint(current);schedule()
   }
   load();return()=>{stopped=true;controller.abort();clearTimeout(timer);cancelAnimationFrame(raf)}
  },[])
