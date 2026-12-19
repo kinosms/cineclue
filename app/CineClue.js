@@ -5414,9 +5414,6 @@ const goNextCastingQuiz = () => {
     if (quizMode === 'subjective' && !input.trim()) return
 
     submitLock.current = true
-    clockHold.current = { qi, at: Date.now() }
-    clearInterval(timerRef.current); timerRef.current = null
-    setIsSubmitting(true)
     const m = pool[qi]
 
     if (!m) {
@@ -5428,6 +5425,19 @@ const goNextCastingQuiz = () => {
     const correct = quizMode === 'objective'
       ? normalize(inputValue) === normalize(m.title)
       : isCorrect(inputValue, m.title, Array.isArray(m.answers) ? m.answers : [])
+
+    // Keep the timer running when the question remains active.
+    const continuesQuestion = !correct && (
+      quizMode === 'subjective' ||
+      (quizMode === 'objective' && wrongCount === 0)
+    )
+
+    if (!continuesQuestion) {
+      clockHold.current = { qi, at: Date.now() }
+      clearInterval(timerRef.current)
+      timerRef.current = null
+      setIsSubmitting(true)
+    }
 
     try {
       let appliedMode = null
