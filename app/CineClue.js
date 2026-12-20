@@ -1,5 +1,5 @@
 'use client'
-import { normalizeOttProviders } from '../library/ottProviders'
+import { fetchMovieOtt } from '../library/movieOtt'
 import { App } from '@capacitor/app'
 import { useNativeRecordBackup } from '../library/nativeRecordBackup'
 import RecordDialog from '../components/RecordDialog'
@@ -3971,40 +3971,22 @@ useEffect(() => {
   }
 
 
-  async function fetchWatchProviders(tmdbId, mediaType = 'movie', signal) {
-    const TMDB_KEY = process.env.NEXT_PUBLIC_TMDB_KEY
-    if (!tmdbId) return []
-    const type = mediaType === 'tv' ? 'tv' : 'movie'
-    try {
-      const res = await fetch(
-        `https://api.themoviedb.org/3/${type}/${tmdbId}/watch/providers?api_key=${TMDB_KEY}`,
-        { signal, cache: 'no-store' }
-      )
-      if (!res.ok) {
-        return []
-      }
-      const data = await res.json()
-      return normalizeOttProviders(
-        data.results?.KR?.flatrate ?? []
-      )
-    } catch (e) {
-      console.error('OTT 정보 조회 실패', e)
-      return []
-    }
+  async function fetchWatchProviders(movieId) {
+    return fetchMovieOtt(movieId)
   }
 
-  async function preloadRoundProviders(tmdbId, mediaType) {
-    if (!tmdbId) return []
-    const controller = new AbortController()
+  async function preloadMovieOtt(movieId) {
     let timer
     try {
       return await Promise.race([
-        fetchWatchProviders(tmdbId, mediaType, controller.signal),
+        fetchMovieOtt(movieId),
         new Promise(resolve => {
-          timer = setTimeout(() => { controller.abort(); resolve([]) }, 2000)
+          timer = setTimeout(() => resolve([]), 2000)
         })
       ])
-    } finally { clearTimeout(timer) }
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   // Home movie lookup: no collection or gameplay writes.
@@ -4030,7 +4012,7 @@ useEffect(() => {
       img.src = url
     })
     const [providers] = await Promise.all([
-      preloadRoundProviders(card.tmdb_id, card.tmdb_media_type),
+      preloadMovieOtt(card.id),
       Promise.all(urls.map(warm))
     ])
     if (signal.aborted) return
@@ -4043,10 +4025,7 @@ useEffect(() => {
   async function loadMovieDetail(movie) {
     setShowRecommendModal(false)
 
-    const watchProviders = await fetchWatchProviders(
-      movie.tmdb_id,
-      movie.tmdb_media_type
-    )
+    const watchProviders = await preloadMovieOtt(movie.id)
     setWatchProviders(watchProviders)
 
     setMovieCard(movie)
@@ -5098,10 +5077,7 @@ const goNextCastingQuiz = () => {
         sel.map(async movie => {
           const tmdbStartedAt = performance.now()
           const tmdb = await loadTMDB(movie)
-          const providersPromise = preloadRoundProviders(
-            movie.tmdb_id || tmdb?.id,
-            tmdb?.media_type || movie.tmdb_media_type || 'movie'
-          )
+          const providersPromise = preloadMovieOtt(movie.id)
           const posterUrl = movie.poster_path
 
             ? `https://image.tmdb.org/t/p/w185${movie.poster_path}`

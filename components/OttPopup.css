@@ -1,0 +1,83 @@
+.wl-ott-popup-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, .78);
+  touch-action: none;
+}
+
+.wl-ott-popup {
+  width: 100%;
+  max-width: 300px;
+  box-sizing: border-box;
+  padding: 24px 18px 18px;
+  border: 1px solid #e6b77a;
+  border-radius: 8px;
+  background: #201914;
+  color: #fff2dc;
+  text-align: center;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
+}
+
+.wl-ott-popup-logo {
+  display: block;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 18px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.wl-ott-popup-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.wl-ott-popup-message {
+  margin-top: 10px;
+  color: #e6b77a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.wl-ott-popup-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.wl-ott-popup-buttons button {
+  flex: 1;
+  min-height: 42px;
+  padding: 8px;
+  border: 1px solid #73583e;
+  border-radius: 5px;
+  background: transparent;
+  color: #fff2dc;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wl-ott-popup-buttons button.is-primary {
+  border-color: #e6b77a;
+  background: #e6b77a;
+  color: #201914;
+}
+
+.wl-ott-popup-buttons button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.wl-ott-popup-buttons button:not(:disabled):active {
+  transform: scale(.97);
+}

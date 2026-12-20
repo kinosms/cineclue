@@ -12,12 +12,24 @@ export function markNetworkFailure() {
 }
 function recovered() { failedAt = null; listeners.forEach(fn => fn(null)) }
 export async function monitoredFetch(input, init) {
+  const url = typeof input === 'string'
+    ? input
+    : input?.url || String(input)
+
+  const optionalOtt =
+    /\/functions\/v1\/refresh-(movie|wishlist)-ott(?:[/?#]|$)/.test(url) ||
+    /\/rest\/v1\/cineclue_movie_ott(?:[/?#]|$)/.test(url)
+
   try {
     const response = await fetch(input, init)
-    if ([502,503,504].includes(response.status)) markNetworkFailure()
+    if (!optionalOtt && [502,503,504].includes(response.status)) {
+      markNetworkFailure()
+    }
     return response
   } catch (error) {
-    if (error?.name !== 'AbortError') markNetworkFailure()
+    if (!optionalOtt && error?.name !== 'AbortError') {
+      markNetworkFailure()
+    }
     throw error
   }
 }

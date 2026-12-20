@@ -155,6 +155,24 @@ export async function addWishlist(movieId, expectedUserId = null) {
     throw new Error('찜하기를 등록하지 못했습니다.')
   }
 
+  // 찜하기 성공 후 해당 영화의 OTT 정보를 우선 갱신한다.
+  // 저장 완료 및 게임 진행을 지연시키지 않는다.
+  if (status.wished) {
+    void getWishlistOtt([id], userId).catch(error => {
+      console.warn('Wishlist priority OTT refresh failed', error)
+    })
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('cineclue:wishlist-changed', {
+      detail: {
+        userId,
+        movieId: id,
+        wished: status.wished
+      }
+    }))
+  }
+
   return status
 }
 
@@ -187,14 +205,29 @@ export async function removeWishlist(movieId, expectedUserId = null) {
     throw new Error('찜하기를 해제하지 못했습니다.')
   }
 
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('cineclue:wishlist-changed', {
+      detail: {
+        userId,
+        movieId: id,
+        wished: status.wished
+      }
+    }))
+  }
+
   return status
 }
 
 export async function getWishlistMovies({
   offset = 0,
-  limit = 30
+  limit = 30,
+  expectedUserId = null
 } = {}) {
   const userId = await getUserId()
+
+  if (expectedUserId && expectedUserId !== userId) {
+    throw new Error('계정이 변경되었습니다.')
+  }
 
   const { data, error, count } = await withWishlistTimeout(signal =>
     supabase
@@ -239,10 +272,17 @@ export async function getWishlistMovies({
   }
 }
 
-export async function getWishlistOtt(movieIds) {
+export async function getWishlistOtt(
+  movieIds,
+  expectedUserId = null
+) {
   if (!movieIds.length) return []
 
   const userId = await getUserId()
+
+  if (expectedUserId && expectedUserId !== userId) {
+    throw new Error('계정이 변경되었습니다.')
+  }
 
   const { data, error } = await supabase.functions.invoke(
     'refresh-wishlist-ott',
@@ -271,7 +311,7 @@ export async function prepareWishlistPage({
   limit = 30
 } = {}) {
   const userId = await getUserId()
-  const result = await getWishlistMovies({ offset, limit })
+  const result = await getWishlistMovies({ offset, limit, expectedUserId: userId })
   return refreshWishlistRows(result, userId)
 }
 
@@ -298,7 +338,7 @@ export async function refreshWishlistRows(
 
   try {
     ott = await Promise.race([
-      getWishlistOtt(ids),
+      getWishlistOtt(ids, userId),
       new Promise((_, reject) => {
         timer = setTimeout(
           () => reject(new Error('OTT_REQUEST_TIMEOUT')),
@@ -356,13 +396,18 @@ export async function refreshWishlistRows(
   }
 }
 
-export async function prepareWishlistList() {
+export async function prepareWishlistList({ refresh = true } = {}) {
   const userId = await getUserId()
 
   const result = await getWishlistMovies({
     offset: 0,
-    limit: 60
+    limit: 60,
+    expectedUserId: userId
   })
+
+  if (await getUserId() !== userId) {
+    throw new Error('계정이 변경되었습니다.')
+  }
 
   const ids = result.rows.map(row => row.movie_id)
 
@@ -402,6 +447,18 @@ export async function prepareWishlistList() {
     ottStatus: 'waiting'
   }))
 
+  if (await getUserId() !== userId) {
+    throw new Error('계정이 변경되었습니다.')
+  }
+
+  if (!refresh) {
+    return {
+      total: result.total,
+      userId,
+      rows: cachedRows
+    }
+  }
+
   const first = await refreshWishlistRows({
     rows: cachedRows.slice(0, 30),
     total: result.total
@@ -419,4 +476,54 @@ export async function prepareWishlistList() {
       ...cachedRows.slice(30)
     ]
   }
+}
+
+
+// 외부 API 호출 없이 수집 완료된 OTT 정보만 조회
+export async function readWishlistOttCache(
+  movieIds,
+  expectedUserId,
+  signal
+) {
+  const userId = await getUserId()
+
+  if (!expectedUserId || userId !== expectedUserId) {
+    throw new Error('계정이 변경되었습니다.')
+  }
+
+  const ids = [...new Set(movieIds)]
+
+  if (!ids.length || signal?.aborted) return []
+
+  if (ids.length > 60) {
+    throw new Error('OTT 조회는 최대 60편까지 가능합니다.')
+  }
+
+  let query = supabase
+    .from('cineclue_movie_ott')
+    .select(`
+      movie_id,
+      provider,
+      provider_content_id,
+      source_url,
+      logo_path,
+      availability_checked_at
+    `)
+    .in('movie_id', ids)
+    .eq('availability_status', 'available')
+    .in('provider', [
+      'netflix', 'disneyplus', 'tving', 'wavve', 'watcha'
+    ])
+
+  if (signal) query = query.abortSignal(signal)
+
+  const { data, error } = await query
+
+  if (error) throw error
+
+  if (await getUserId() !== userId || signal?.aborted) {
+    throw new Error('조회가 취소되었습니다.')
+  }
+
+  return data ?? []
 }

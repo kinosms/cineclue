@@ -53,7 +53,7 @@ export default function Collection(props) {
     setMovieCard({ ...movie, id: poster.movie_id, cardPreviewSize: collectionLayout === 'stack' ? 'w342' : 'w185' })
     setMovieCardFlipped(false)
     setShowMovieCard(true)
-    const providers = await fetchWatchProviders(movie.tmdb_id || movie.tmdbId, movie.tmdb_media_type || movie.media_type || 'movie')
+    const providers = await fetchWatchProviders(poster.movie_id)
     if (request === cardRequestRef.current) setWatchProviders(providers)
   }
   const scrollRef = useRef(null)

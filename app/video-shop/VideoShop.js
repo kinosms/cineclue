@@ -12,7 +12,7 @@ import {catalog,detail,normalize,pages,providers,fetchTrailer} from './videoShop
 import { trackEvent } from '../../library/analytics'
 import VideoShopDisplay from './VideoShopDisplay'
 import WishlistScreen from './WishlistScreen'
-import {prepareWishlistList} from '../../library/wishlist'
+import {prepareWishlistList,refreshWishlistRows, readWishlistOttCache } from '../../library/wishlist'
 import { AppRequiredModal } from '../../components/AppLaunchModal'
 import {supabase} from '../../library/supabase'
 import './VideoShop.css'
@@ -81,11 +81,268 @@ useEffect(()=>{
  const [wishlistData,setWishlistData]=useState(null)
  const [wishlistError,setWishlistError]=useState(false)
  const wishlistRequest=useRef(null)
+ const wishlistCache=useRef(null)
+ const wishlistRefresh=useRef(null)
+ const wishlistUser=useRef(null)
+ const wishlistGeneration=useRef(0)
+ const wishlistOpenToken=useRef(0)
 
- useEffect(()=>()=>{wishlistRequest.current=null},[])
+ function preloadWishlist(){
+  if(!Capacitor.isNativePlatform())return Promise.resolve(null)
+  if(wishlistRequest.current)return wishlistRequest.current
+  if(wishlistRefresh.current&&wishlistCache.current){
+   return Promise.resolve(wishlistCache.current)
+  }
+
+  const generation=++wishlistGeneration.current
+  const valid=()=>wishlistGeneration.current===generation
+
+  const job=(async()=>{
+   const result=await prepareWishlistList({refresh:false})
+   if(!valid())return null
+
+   wishlistUser.current=result.userId
+   wishlistCache.current=result
+   setWishlistData(result)
+
+   const refreshJob=(async()=>{
+    for(let offset=0;offset<result.rows.length;offset+=30){
+     if(!valid())return
+     const batch=result.rows.slice(offset,offset+30)
+     let updated
+
+     try{
+      const response=await refreshWishlistRows({
+       rows:batch,total:result.total
+      },result.userId)
+      updated=response.rows
+     }catch(error){
+      console.warn('Wishlist background refresh failed',error)
+      updated=batch.map(row=>({...row,ottStatus:'failed'}))
+     }
+
+     if(!valid())return
+
+     const byId=new Map(updated.map(row=>[row.movie_id,row]))
+     const current=wishlistCache.current
+     if(!current||current.userId!==result.userId)return
+
+     const next={
+      ...current,
+      rows:current.rows.map(row=>{
+       const updated=byId.get(row.movie_id)
+       if(!updated)return row
+
+       const previous=new Map(
+        (row.ott||[]).map(item=>[item.provider,item])
+       )
+
+       return {
+        ...updated,
+        ott:(updated.ott||[]).map(item=>{
+         const old=previous.get(item.provider)
+
+         if(!item.provider_content_id&&old?.provider_content_id){
+          return {
+           ...item,
+           provider_content_id:old.provider_content_id,
+           source_url:old.source_url
+          }
+         }
+
+         return item
+        })
+       }
+      })
+     }
+
+     wishlistCache.current=next
+     setWishlistData(next)
+    }
+   })()
+
+   wishlistRefresh.current=refreshJob
+   const clearRefresh=()=>{
+    if(wishlistRefresh.current===refreshJob){
+     wishlistRefresh.current=null
+    }
+   }
+   refreshJob.then(clearRefresh,clearRefresh)
+
+   return result
+  })()
+
+  wishlistRequest.current=job
+
+  const clear=()=>{
+   if(wishlistRequest.current===job)wishlistRequest.current=null
+  }
+  job.then(clear,clear)
+
+  return job
+ }
+
+ useEffect(()=>{
+  if(!Capacitor.isNativePlatform())return
+
+  const load=()=>preloadWishlist().catch(error=>{
+   console.warn('Wishlist preload failed',error)
+  })
+
+  const invalidate=()=>{
+   wishlistGeneration.current++
+   wishlistRequest.current=null
+   wishlistRefresh.current=null
+   wishlistCache.current=null
+  }
+
+  const changed=event=>{
+   const current=wishlistCache.current
+   const detail=event.detail
+
+   invalidate()
+
+   if(current&&detail?.userId===current.userId&&!detail.wished){
+    const rows=current.rows.filter(row=>row.movie_id!==detail.movieId)
+    const next={
+     ...current,
+     rows,
+     total:Math.max(0,current.total-(current.rows.length-rows.length))
+    }
+    wishlistCache.current=next
+    setWishlistData(next)
+   }
+
+   load()
+  }
+
+  const {data:{subscription}}=supabase.auth.onAuthStateChange(
+   (event,session)=>{
+    const userId=session?.user?.id||null
+    if(event==='SIGNED_OUT'||
+       (wishlistUser.current&&wishlistUser.current!==userId)){
+     invalidate()
+     wishlistOpenToken.current++
+     wishlistUser.current=null
+     setWishlistLoading(false)
+     setWishlistOpen(false)
+     setWishlistData(null)
+     setWishlistError(false)
+    }
+    wishlistUser.current=userId
+   }
+  )
+
+  window.addEventListener('cineclue:wishlist-changed',changed)
+  load()
+
+  return()=>{
+   invalidate()
+   wishlistOpenToken.current++
+   subscription.unsubscribe()
+   window.removeEventListener('cineclue:wishlist-changed',changed)
+  }
+ },[])
+
+ // WISHLIST가 열려 있는 동안 새로 수집된 ID만 반영
+ useEffect(()=>{
+  if(!wishlistOpen||!Capacitor.isNativePlatform())return
+
+  let stopped=false
+  let timer=null
+  let controller=null
+  let attempts=0
+
+  async function poll(){
+   if(stopped||attempts>=12)return
+
+   attempts++
+
+   const current=wishlistCache.current
+
+   if(current?.userId){
+    const generation=wishlistGeneration.current
+
+    const ids=current.rows.filter(row=>
+     (row.movies?.tmdb_media_type??'movie')==='movie'&&
+     (row.ott||[]).some(provider=>
+      ['netflix','disneyplus'].includes(provider.provider)&&
+      !provider.provider_content_id?.trim()
+     )
+    ).map(row=>row.movie_id)
+
+    if(ids.length){
+     controller=new AbortController()
+     const timeout=setTimeout(()=>controller?.abort(),5000)
+
+     try{
+      const cached=await readWishlistOttCache(
+       ids,current.userId,controller.signal
+      )
+
+      const latest=wishlistCache.current
+
+      if(!stopped&&
+         generation===wishlistGeneration.current&&
+         latest?.userId===current.userId){
+
+       const byKey=new Map(cached.map(item=>[
+        item.movie_id+':'+item.provider,item
+       ]))
+
+       let changed=false
+
+       const rows=latest.rows.map(row=>({
+        ...row,
+        ott:(row.ott||[]).map(provider=>{
+         if(provider.provider_content_id?.trim())return provider
+
+         const item=byKey.get(
+          row.movie_id+':'+provider.provider
+         )
+
+         if(!item?.provider_content_id)return provider
+
+         changed=true
+         return {...provider,...item}
+        })
+       }))
+
+       if(changed){
+        const next={...latest,rows}
+        wishlistCache.current=next
+        setWishlistData(next)
+       }
+      }
+     }catch(error){
+      if(!stopped){
+       console.warn('Wishlist ID cache refresh failed',error)
+      }
+     }finally{
+      clearTimeout(timeout)
+      controller=null
+     }
+    }else if(!wishlistRefresh.current&&!wishlistRequest.current){
+     return
+    }
+   }
+
+   if(!stopped&&attempts<12){
+    timer=setTimeout(poll,5000)
+   }
+  }
+
+  timer=setTimeout(poll,5000)
+
+  return()=>{
+   stopped=true
+   clearTimeout(timer)
+   controller?.abort()
+  }
+ },[wishlistOpen])
 
  async function openWishlist(){
-  if(wishlistRequest.current||wishlistOpen||worldcupBusy.current)return
+  if(wishlistLoading||wishlistOpen||worldcupBusy.current)return
   document.activeElement?.blur()
   playSound('click')
 
@@ -94,33 +351,63 @@ useEffect(()=>{
    return
   }
 
-  const token=Symbol('wishlist')
-  wishlistRequest.current=token
+  const openToken=++wishlistOpenToken.current
+
   setWishlistLoading(true)
   setWishlistError(false)
 
   try{
-   const result=await prepareWishlistList()
-   if(wishlistRequest.current!==token)return
-   setWishlistData(result)
+   const {data,error}=await supabase.auth.getSession()
+   if(error)throw error
+   const userId=data?.session?.user?.id
+   if(!userId)throw new Error('계정 정보 확인 실패')
+
+   const owner=localStorage.getItem('cineclue_auth_owner')
+   if(owner&&owner!==userId)throw new Error('계정 변경')
+
+   let result=wishlistCache.current
+
+   if(result&&result.userId!==userId){
+    wishlistGeneration.current++
+    wishlistRequest.current=null
+    wishlistRefresh.current=null
+    wishlistCache.current=null
+    setWishlistData(null)
+    result=null
+   }
+
+   if(!result)result=await preloadWishlist()
+   const {data:latest,error:latestError}=await supabase.auth.getSession()
+   const current=wishlistCache.current
+
+   if(openToken!==wishlistOpenToken.current)return
+
+   if(latestError||
+      latest?.session?.user?.id!==userId||
+      !current||current.userId!==userId){
+    throw new Error('목록 조회 실패')
+   }
+
    setWishlistOpen(true)
   }catch(error){
    console.warn('Wishlist preparation failed',error)
-   if(wishlistRequest.current===token)setWishlistError(true)
+   if(openToken===wishlistOpenToken.current){
+    setWishlistError(true)
+   }
   }finally{
-   if(wishlistRequest.current===token){
-    wishlistRequest.current=null
+   if(openToken===wishlistOpenToken.current){
     setWishlistLoading(false)
    }
   }
  }
+
  const [profileOpen,setProfileOpen]=useState(false)
  const [worldcupNotice,setWorldcupNotice]=useState(null)
  const [appRequired,setAppRequired]=useState(false)
  const worldcupBusy=useRef(false), worldcupRequest=useRef(null)
  useEffect(()=>()=>{const request=worldcupRequest.current;worldcupRequest.current=null;request?.abort()},[])
  async function openWorldcup(){
-  if(worldcupBusy.current||wishlistRequest.current||wishlistOpen||show||trailer||profileOpen||worldcupNotice||appRequired)return
+  if(worldcupBusy.current||wishlistLoading||wishlistOpen||show||trailer||profileOpen||worldcupNotice||appRequired)return
   if(!Capacitor.isNativePlatform()){playSound('click');document.activeElement?.blur();setAppRequired(true);return}
   worldcupBusy.current=true
   playSound('click');document.activeElement?.blur()
@@ -263,6 +550,12 @@ useEffect(()=>{
 
   <small>▼</small>
 
-)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again" onClick={searchAgain}>다른 영화 검색</button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}{worldcupNotice&&<WorldcupNotice message={worldcupNotice} onClose={()=>setWorldcupNotice(null)}/>}{wishlistOpen&&wishlistData&&<WishlistScreen initialData={wishlistData} onClose={()=>{setWishlistOpen(false);setWishlistData(null)}}/>}
+)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again" onClick={searchAgain}>다른 영화 검색</button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}{worldcupNotice&&<WorldcupNotice message={worldcupNotice} onClose={()=>setWorldcupNotice(null)}/>}{wishlistOpen&&wishlistData&&<WishlistScreen initialData={wishlistData}
+ onRefresh={()=>{
+  preloadWishlist().catch(error=>{
+   console.warn('Wishlist retry failed',error)
+  })
+ }}
+ onClose={()=>{setWishlistOpen(false)}}/>}
 {profileOpen&&<YoungmanProfile onClose={()=>setProfileOpen(false)}/>} {appRequired&&<AppRequiredModal onDismiss={()=>setAppRequired(false)}/>}</main>
 }

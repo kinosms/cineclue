@@ -525,65 +525,78 @@ export default function SettingsMenu(props) {
 
               {settingsPage === '영화데이터 사용안내' && (
                 <div style={{
-                  fontSize: '0.82rem',
-                  lineHeight: 1.9,
+                  fontSize: '0.76rem',
+                  lineHeight: 1.6,
                   color: '#5f5a55'
                 }}>
-                  CineClue는 영화 정보 제공을 위해 TMDB(The Movie Database) API를 사용하고 있습니다.
-                  <br />
-                  일부 영화 포스터, 줄거리, 배우 및 영상 정보는 TMDB 데이터를 기반으로 제공됩니다.
+                  <div>
+                    CineClue는 영화 정보 제공을 위해 TMDB(The Movie Database) API를 사용하고 있습니다.
+                    일부 영화 포스터, 줄거리, 배우 및 영상 정보는 TMDB 데이터를 기반으로 제공됩니다.
+                  </div>
 
-                  <br />
-                  <br />
-                  This product uses the TMDB API but is not endorsed or certified by TMDB.
+                  <div style={{ marginTop: 12 }}>
+                    This product uses the TMDB API but is not endorsed or certified by TMDB.
+                  </div>
+
                   <div style={{
                     display: 'flex',
-                    justifyContent: 'flex-end'
+                    justifyContent: 'flex-end',
+                    marginTop: 8
                   }}>
                     <button
-
-                      onClick={async () => {
-
-                        await Browser.open({
-
-                          url: 'https://www.themoviedb.org/'
-
-                        })
-
-                      }}
-
+                      onClick={() => Browser.open({
+                        url: 'https://www.themoviedb.org/'
+                      })}
                       aria-label="TMDB 홈페이지 열기"
-
                       style={{
-
                         border: 'none',
-
                         background: 'transparent',
-
                         padding: 0,
-
-                        cursor: 'pointer',
-
-                        display: 'flex'
-
+                        cursor: 'pointer'
                       }}
-
                     >
-
                       <img
-
                         src="/tmdb.webp"
-
                         alt="TMDB"
-
-                        style={{
-
-                          width: 80
-
-                        }}
-
+                        style={{ width: 80, height: 'auto' }}
                       />
+                    </button>
+                  </div>
 
+                  <div style={{
+                    borderTop: '1px solid #d8c9ae',
+                    marginTop: 14,
+                    paddingTop: 12
+                  }}>
+                    <div>
+                      OTT 작품 바로가기 정보는 Movie of the Night의 Streaming Availability API를 기반으로 제공됩니다.
+                    </div>
+
+                    <div style={{ marginTop: 10 }}>
+                      Streaming availability information is provided by Streaming Availability API by Movie of the Night.
+                    </div>
+
+                    <button
+                      onClick={() => Browser.open({
+                        url: 'https://www.movieofthenight.com/about/api'
+                      })}
+                      style={{
+                        display: 'block',
+                        marginLeft: 'auto',
+                        marginTop: 8,
+                        border: 'none',
+                        background: 'transparent',
+                        padding: 0,
+                        color: '#30271f',
+                        fontSize: '0.9rem',
+                        fontFamily: 'Montserrat, Arial, sans-serif',
+                        fontWeight: 800,
+                        letterSpacing: '-0.02em',
+                        textDecoration: 'none',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Movie of the Night
                     </button>
                   </div>
                 </div>

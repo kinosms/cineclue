@@ -1,18 +1,13 @@
 'use client'
 
 import { Capacitor } from '@capacitor/core'
-import {
-  canOpenOttTitle,
-  openOttTitle,
-  openOttStore
-} from '../../library/ottLauncher'
+import { useOttPopup, OttPopup } from '../../components/OttPopup'
 
 
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import WishlistButton from '../../components/WishlistButton'
-import { refreshWishlistRows } from '../../library/wishlist'
 import { playSound } from '../../library/audioManager'
 import './WishlistScreen.css'
 
@@ -178,11 +173,6 @@ function WishlistRow({ row, onRemove, onOttClick }) {
               type="button"
               className="wl-provider"
               key={provider.provider}
-              disabled={!canOpenOttTitle(
-                provider.provider,
-                provider.provider_content_id,
-                movie.tmdb_media_type
-              )}
               onClick={() => onOttClick(provider, movie)}
               aria-label={`${providerNames[provider.provider] || provider.provider} 앱 연결`}
             >
@@ -204,106 +194,23 @@ function WishlistRow({ row, onRemove, onOttClick }) {
   )
 }
 
-export default function WishlistScreen({ onClose, initialData }) {
+export default function WishlistScreen({ onClose, initialData, onRefresh }) {
   const dialog = useRef(null)
-  const generation = useRef(0)
 
-  const [rows, setRows] = useState(initialData?.rows ?? [])
-  const [total, setTotal] = useState(initialData?.total ?? 0)
+  const rows = initialData?.rows ?? []
+  const total = initialData?.total ?? 0
   const [sort, setSort] = useState('recent')
   const [selectedProviders, setSelectedProviders] = useState([])
   const [visibleCount, setVisibleCount] = useState(30)
-  const [refreshing, setRefreshing] = useState(false)
-  const [refreshError, setRefreshError] = useState(false)
-  const [refreshRetry, setRefreshRetry] = useState(0)
+  const refreshing = rows.some(row =>
+    row.ottStatus === 'waiting'
+  )
+  const refreshError = rows.some(row =>
+    ['failed', 'unknown', 'stale', 'rate_limited'].includes(row.ottStatus)
+  )
 
-  const [ottPopup, setOttPopup] = useState(null)
-  const [ottBusy, setOttBusy] = useState(false)
-  const ottLock = useRef(false)
-
-  function requestOtt(provider, movie) {
-    if (ottLock.current) return
-
-    if (!canOpenOttTitle(
-      provider.provider,
-      provider.provider_content_id,
-      movie.tmdb_media_type
-    )) return
-
-    playSound('click')
-    setOttPopup({ provider, movie, mode: 'confirm' })
-  }
-
-  function dismissOtt() {
-    if (ottLock.current) return
-    playSound('click')
-    setOttPopup(null)
-  }
-
-  async function confirmOtt() {
-    if (!ottPopup || ottLock.current) return
-
-    playSound('click')
-
-    const current = ottPopup
-    const { provider, movie, mode } = current
-
-    if (mode === 'error') {
-      setOttPopup(null)
-      return
-    }
-
-    ottLock.current = true
-    setOttBusy(true)
-
-    try {
-      if (mode === 'store') {
-        await openOttStore(provider.provider)
-        setOttPopup(null)
-        return
-      }
-
-      const result = await openOttTitle(
-        provider.provider,
-        provider.provider_content_id,
-        movie.tmdb_media_type
-      )
-
-      if (result.completed) {
-        setOttPopup(null)
-        return
-      }
-
-      if (result.installed === false) {
-        await openOttStore(provider.provider)
-        setOttPopup(null)
-        return
-      }
-
-      if (Capacitor.getPlatform() === 'ios') {
-        setOttPopup({ ...current, mode: 'store' })
-        return
-      }
-
-      setOttPopup({
-        ...current,
-        mode: 'error',
-        message: '해당 작품을 열 수 없습니다.'
-      })
-
-    } catch (err) {
-      console.warn('OTT launch failed', err)
-
-      setOttPopup({
-        ...current,
-        mode: 'error',
-        message: 'OTT 앱 연결에 실패했습니다.'
-      })
-    } finally {
-      ottLock.current = false
-      setOttBusy(false)
-    }
-  }
+  const ott = useOttPopup()
+  const { requestOtt, dismissOtt, ottPopup } = ott
 
 
   useEffect(() => {
@@ -315,64 +222,7 @@ export default function WishlistScreen({ onClose, initialData }) {
     }
   }, [])
 
-  useEffect(() => {
-    const token = ++generation.current
 
-    const pending = (initialData?.rows ?? [])
-      .filter(row => row.ottStatus === 'waiting')
-
-    if (!pending.length) return
-
-    setRefreshing(true)
-    setRefreshError(false)
-
-    async function refresh() {
-      try {
-        const result = await refreshWishlistRows({
-          rows: pending,
-          total: initialData.total
-        }, initialData.userId)
-
-        if (generation.current !== token) return
-
-        const updated = new Map(
-          result.rows.map(row => [row.movie_id, row])
-        )
-
-        setRows(prev => prev.map(row =>
-          updated.has(row.movie_id)
-            ? {
-                ...row,
-                ott: updated.get(row.movie_id).ott,
-                ottStatus: updated.get(row.movie_id).ottStatus
-              }
-            : row
-        ))
-
-        setRefreshError(result.rows.some(row =>
-          ['failed', 'unknown', 'stale', 'waiting']
-            .includes(row.ottStatus)
-        ))
-
-      } catch (err) {
-        console.warn('Wishlist background refresh failed', err)
-
-        if (generation.current === token) {
-          setRefreshError(true)
-        }
-      } finally {
-        if (generation.current === token) {
-          setRefreshing(false)
-        }
-      }
-    }
-
-    refresh()
-
-    return () => {
-      generation.current++
-    }
-  }, [initialData, refreshRetry])
 
   const filteredRows = rows.filter(row =>
     selectedProviders.length === 0 ||
@@ -406,12 +256,8 @@ export default function WishlistScreen({ onClose, initialData }) {
     setVisibleCount(30)
   }
 
-  function removeRow(movieId) {
-    setRows(prev =>
-      prev.filter(row => row.movie_id !== movieId)
-    )
-
-    setTotal(prev => Math.max(0, prev - 1))
+  function removeRow() {
+    // 찜 해제 이벤트를 통해 부모 화면에서 목록을 갱신한다.
   }
 
   function close() {
@@ -516,7 +362,7 @@ export default function WishlistScreen({ onClose, initialData }) {
             일부 OTT 정보 확인 지연
             <button
               type="button"
-              onClick={() => setRefreshRetry(v => v + 1)}
+              onClick={onRefresh}
             >다시 확인</button>
           </div>
         )}
@@ -556,73 +402,7 @@ export default function WishlistScreen({ onClose, initialData }) {
         )}
       </section>
 
-      {ottPopup && (
-        <div className="wl-ott-popup-backdrop">
-          <div
-            className="wl-ott-popup"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="wl-ott-popup-title"
-          >
-            <img
-              className="wl-ott-popup-logo"
-              src={
-                'https://image.tmdb.org/t/p/w92' +
-                providerLogos[ottPopup.provider.provider]
-              }
-              alt=""
-            />
-
-            <div
-              id="wl-ott-popup-title"
-              className="wl-ott-popup-title"
-            >
-              {ottPopup.mode === 'confirm'
-                ? `${providerNames[ottPopup.provider.provider]} 앱으로 이동하시겠습니까?`
-                : ottPopup.mode === 'store'
-                  ? '앱스토어로 이동하시겠습니까?'
-                  : ottPopup.message}
-            </div>
-
-            {ottPopup.mode === 'confirm' && (
-              <div className="wl-ott-popup-message">
-                영화 보고 다시 오세요!
-              </div>
-            )}
-
-            {ottPopup.mode === 'store' && (
-              <div className="wl-ott-popup-message">
-                해당 OTT 앱을 열 수 없습니다.
-              </div>
-            )}
-
-            <div className="wl-ott-popup-buttons">
-              {ottPopup.mode !== 'error' && (
-                <button
-                  type="button"
-                  disabled={ottBusy}
-                  onClick={dismissOtt}
-                >
-                  취소
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="is-primary"
-                disabled={ottBusy}
-                onClick={confirmOtt}
-              >
-                {ottBusy
-                  ? '이동 중...'
-                  : ottPopup.mode === 'error'
-                    ? '확인'
-                    : '이동'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <OttPopup {...ott} />
     </dialog>,
     document.body
   )

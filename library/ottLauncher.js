@@ -56,6 +56,7 @@ const providers = {
 export function canOpenOttTitle(provider, contentId, mediaType) {
   return (
     Capacitor.isNativePlatform() &&
+    ['netflix', 'disneyplus'].includes(provider) &&
     Object.prototype.hasOwnProperty.call(providers, provider) &&
     /^[a-zA-Z0-9_-]{1,128}$/.test(String(contentId ?? '')) &&
     mediaType !== 'tv'

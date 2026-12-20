@@ -106,8 +106,7 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
       setMovieCardFlipped(false)
       setShowMovieCard(true)
       setOpening(null)
-      const providers = await fetchWatchProviders(movie.tmdb_id || movie.tmdbId,
-        movie.tmdb_media_type || movie.media_type || 'movie', controller.signal)
+      const providers = await fetchWatchProviders(slot.movie_id)
       if (!controller.signal.aborted) setWatchProviders(providers)
     } catch (error) {
       if (requestRef.current === controller) setCardError(true)
