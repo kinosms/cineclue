@@ -1,4 +1,5 @@
 'use client'
+import { normalizeOttProviders } from '../library/ottProviders'
 import { App } from '@capacitor/app'
 import { useNativeRecordBackup } from '../library/nativeRecordBackup'
 import RecordDialog from '../components/RecordDialog'
@@ -3983,16 +3984,8 @@ useEffect(() => {
         return []
       }
       const data = await res.json()
-      const allowedProviders = [
-        'Netflix',
-        'Disney Plus',
-        'TVING',
-        'Coupang Play',
-        'Watcha',
-        'wavve',
-      ]
-      return (data.results?.KR?.flatrate ?? []).filter(provider =>
-        allowedProviders.includes(provider.provider_name)
+      return normalizeOttProviders(
+        data.results?.KR?.flatrate ?? []
       )
     } catch (e) {
       console.error('OTT 정보 조회 실패', e)

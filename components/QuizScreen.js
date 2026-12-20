@@ -7,6 +7,7 @@ import { useState, useEffect, useRef } from 'react'
 import { getModeSkin } from './ModeSkins'
 import DefaultAnimatedBackground from './DefaultAnimatedBackground'
 import ReportConfirmModal from './ReportConfirmModal'
+import WishlistButton from './WishlistButton'
 
 
 function preloadImages(images) {
@@ -2045,7 +2046,15 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                             </div>
                           </div>
 
-                          {/* 시놉시스 버튼 */}
+                          {/* 시놉시스 및 찜하기 */}
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            marginTop: 10,
+                            width: '100%'
+                          }}>
                           {m.overview && (
                             <button
                               onClick={() => {
@@ -2058,7 +2067,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                                 }, 400)
                               }}
                               style={{
-                                marginTop: 10,
+                                marginTop: 0,
                                 border: 'none',
                                 background: 'none',
                                 padding: 0,
@@ -2077,6 +2086,17 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                                 : '줄거리 ▼'}
                             </button>
                           )}
+
+                          <div style={{
+                            marginLeft: 'auto',
+                            flexShrink: 0
+                          }}>
+                            <WishlistButton
+                              movieId={m.id}
+                              color={movieInfoTextColor}
+                            />
+                          </div>
+                          </div>
                         </div>
 
                       </div>

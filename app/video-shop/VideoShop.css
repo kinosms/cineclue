@@ -492,3 +492,70 @@
 button.vs-display { pointer-events:auto; cursor:pointer; padding:0; border:0; background:transparent; appearance:none; box-shadow:none; -webkit-tap-highlight-color:transparent; }
 button.vs-display:disabled { pointer-events:none; opacity:1; }
 button.vs-display:focus-visible { outline:2px solid #fff; }
+
+/* Wishlist entry */
+button.vs-returned-vhs {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  appearance: none;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.vs-returned-vhs > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.vs-returned-vhs > span {
+  position: absolute;
+  left: 108%;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #ffe6ad;
+  font-size: clamp(9px, 2.8cqw, 14px);
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  text-shadow: 1px 2px 2px #000;
+}
+button.vs-returned-vhs:disabled {
+  pointer-events: none;
+  opacity: 1;
+}
+
+/* WISHLIST retro sign */
+button.vs-returned-vhs > span {
+  position: absolute !important;
+  left: auto !important;
+  right: 105% !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  padding: 5px 7px;
+  background: #ffdc78;
+  color: #382315;
+  border: 2px solid #382315;
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 #17100b;
+  font-size: clamp(9px, 2.5cqw, 13px);
+  font-weight: 900;
+  letter-spacing: 0;
+  text-shadow: none;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+
+button.vs-returned-vhs > span::after {
+  content: ' ➜';
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 1.15em;
+  font-weight: 900;
+  line-height: 1;
+  vertical-align: middle;
+}

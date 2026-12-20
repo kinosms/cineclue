@@ -2,6 +2,10 @@
 let failedAt = null
 let listeners = new Set()
 export function networkFailed() { return failedAt !== null }
+export function subscribeNetworkStatus(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
 export function markNetworkFailure() {
   if (failedAt !== null) return
   failedAt = Date.now(); listeners.forEach(fn => fn(failedAt))

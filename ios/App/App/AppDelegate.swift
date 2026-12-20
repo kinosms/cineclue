@@ -128,3 +128,82 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         )
     }
 }
+
+
+@objc(OttLauncherPlugin)
+public class OttLauncherPlugin: CAPPlugin, CAPBridgedPlugin {
+
+    public let identifier = "OttLauncherPlugin"
+    public let jsName = "OttLauncher"
+
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(
+            name: "openTitle",
+            returnType: CAPPluginReturnPromise
+        )
+    ]
+
+    @objc func openTitle(_ call: CAPPluginCall) {
+
+        guard let raw = call.getString("url"),
+              let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased()
+        else {
+            call.reject("Invalid OTT URL")
+            return
+        }
+
+        let allowedSchemes: Set<String> = [
+            "nflx",
+            "tvingapp",
+            "watchaplay",
+            "coupangplay"
+        ]
+
+        let allowedHosts: Set<String> = [
+            "www.disneyplus.com",
+            "deep.wavve.com"
+        ]
+
+        let isUniversalLink =
+            scheme == "https" &&
+            allowedHosts.contains(url.host ?? "")
+
+        guard isUniversalLink ||
+              allowedSchemes.contains(scheme)
+        else {
+            call.reject("Invalid OTT target")
+            return
+        }
+
+        DispatchQueue.main.async {
+
+            let options: [
+                UIApplication.OpenExternalURLOptionsKey: Any
+            ] = isUniversalLink
+                ? [.universalLinksOnly: true]
+                : [:]
+
+            UIApplication.shared.open(
+                url,
+                options: options
+            ) { completed in
+
+                call.resolve([
+                    "completed": completed
+                ])
+            }
+        }
+    }
+}
+
+
+@objc(CineClueBridgeViewController)
+class CineClueBridgeViewController: CAPBridgeViewController {
+
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(
+            OttLauncherPlugin()
+        )
+    }
+}

@@ -8,6 +8,7 @@ import {
 
 } from '../library/audioManager'
 import { useState } from 'react'
+import WishlistButton from './WishlistButton'
 
 export default function MovieFlipCard(props) {
   if (!props.showMovieCard || !props.movieCard) return null
@@ -225,6 +226,13 @@ function MovieFlipCardContent(props) {
                     </div>
                   </div>
 
+                  <div style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-end',
+                    gap: 4,
+                    flexShrink: 0
+                  }}>
                   {visibleProviders.length > 0 && (
                     <div
                       style={{
@@ -286,6 +294,14 @@ function MovieFlipCardContent(props) {
                       ))}
                     </div>
                   )}
+
+                  {movieCardFlipped && (
+                    <WishlistButton
+                      movieId={movieCard.id}
+                      color="rgba(255,255,255,0.85)"
+                    />
+                  )}
+                  </div>
                 </div>
                 {[
 

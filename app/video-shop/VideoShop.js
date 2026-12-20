@@ -11,6 +11,8 @@ import MovieFlipCard from '../../components/MovieFlipCard'
 import {catalog,detail,normalize,pages,providers,fetchTrailer} from './videoShopUtils'
 import { trackEvent } from '../../library/analytics'
 import VideoShopDisplay from './VideoShopDisplay'
+import WishlistScreen from './WishlistScreen'
+import {prepareWishlistList} from '../../library/wishlist'
 import { AppRequiredModal } from '../../components/AppLaunchModal'
 import {supabase} from '../../library/supabase'
 import './VideoShop.css'
@@ -74,13 +76,51 @@ useEffect(()=>{
     listeners.forEach(handle=>handle.remove())
   }
 },[])
+ const [wishlistOpen,setWishlistOpen]=useState(false)
+ const [wishlistLoading,setWishlistLoading]=useState(false)
+ const [wishlistData,setWishlistData]=useState(null)
+ const [wishlistError,setWishlistError]=useState(false)
+ const wishlistRequest=useRef(null)
+
+ useEffect(()=>()=>{wishlistRequest.current=null},[])
+
+ async function openWishlist(){
+  if(wishlistRequest.current||wishlistOpen||worldcupBusy.current)return
+  document.activeElement?.blur()
+  playSound('click')
+
+  if(!Capacitor.isNativePlatform()){
+   setAppRequired(true)
+   return
+  }
+
+  const token=Symbol('wishlist')
+  wishlistRequest.current=token
+  setWishlistLoading(true)
+  setWishlistError(false)
+
+  try{
+   const result=await prepareWishlistList()
+   if(wishlistRequest.current!==token)return
+   setWishlistData(result)
+   setWishlistOpen(true)
+  }catch(error){
+   console.warn('Wishlist preparation failed',error)
+   if(wishlistRequest.current===token)setWishlistError(true)
+  }finally{
+   if(wishlistRequest.current===token){
+    wishlistRequest.current=null
+    setWishlistLoading(false)
+   }
+  }
+ }
  const [profileOpen,setProfileOpen]=useState(false)
  const [worldcupNotice,setWorldcupNotice]=useState(null)
  const [appRequired,setAppRequired]=useState(false)
  const worldcupBusy=useRef(false), worldcupRequest=useRef(null)
  useEffect(()=>()=>{const request=worldcupRequest.current;worldcupRequest.current=null;request?.abort()},[])
  async function openWorldcup(){
-  if(worldcupBusy.current||show||trailer||profileOpen||worldcupNotice||appRequired)return
+  if(worldcupBusy.current||wishlistRequest.current||wishlistOpen||show||trailer||profileOpen||worldcupNotice||appRequired)return
   if(!Capacitor.isNativePlatform()){playSound('click');document.activeElement?.blur();setAppRequired(true);return}
   worldcupBusy.current=true
   playSound('click');document.activeElement?.blur()
@@ -105,7 +145,21 @@ useEffect(()=>{
  const [entryReady,setEntryReady]=useState(false),[entryFade,setEntryFade]=useState(false)
  useEffect(()=>{
   let delay, fadeTimer
-  const unsubscribe=afterIrisReveal(()=>{delay=setTimeout(()=>{setEntryFade(true);setEntryReady(true);fadeTimer=setTimeout(()=>setEntryFade(false),200)},1000)})
+  let entryDelay = 400
+
+  try {
+    if (sessionStorage.getItem('videoShopGreeted')) {
+      entryDelay = 100
+    }
+  } catch {}
+
+  const unsubscribe=afterIrisReveal(()=>{
+    delay=setTimeout(()=>{
+      setEntryFade(true)
+      setEntryReady(true)
+      fadeTimer=setTimeout(()=>setEntryFade(false),200)
+    },entryDelay)
+  })
   irisReveal()
   return()=>{unsubscribe();clearTimeout(delay);clearTimeout(fadeTimer)}
  },[])
@@ -191,12 +245,24 @@ useEffect(()=>{
   alt="탁상달력"
 
 />
- <img className="vs-returned-vhs" src={base+'shopkeeper_returned_vhs.webp'} alt="반납 비디오테이프 세 개" draggable={false}/><button type="button" className="vs-keeper-face" aria-label="영맨 프로필 보기" aria-haspopup="dialog" disabled={!entryReady||show||!!trailer} onClick={()=>{document.activeElement?.blur();playSound('click');setProfileOpen(true)}}/>{entryReady&&line&&<button className="vs-bubble" onClick={advance} disabled={state==='loading'||ready}><span>{line}</span>
+ <button
+  type="button"
+  className="vs-returned-vhs"
+  aria-label="위시리스트 열기"
+  aria-haspopup="dialog"
+  onClick={openWishlist}
+  aria-busy={wishlistLoading}
+  disabled={!entryReady||show||!!trailer||profileOpen||!!worldcupNotice||appRequired||wishlistLoading||wishlistOpen}
+>
+  <img src={base+'shopkeeper_returned_vhs.webp'} alt="" draggable={false}/>
+  <span>{wishlistLoading?'Loading...':wishlistError?'Retry':'WISHLIST'}</span>
+</button><button type="button" className="vs-keeper-face" aria-label="영맨 프로필 보기" aria-haspopup="dialog" disabled={!entryReady||ready||show||!!trailer||wishlistLoading||wishlistOpen} onClick={()=>{document.activeElement?.blur();playSound('click');setProfileOpen(true)}}/>{entryReady&&line&&<button className="vs-bubble" onClick={advance} disabled={state==='loading'||ready}><span>{line}</span>
  {(['greeting', 'missing', 'error', 'choice'].includes(state) ||
 
   (state === 'talk' && idx < dialogue.length - 1)) && (
 
   <small>▼</small>
 
-)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again" onClick={searchAgain}>다른 영화 검색</button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}{worldcupNotice&&<WorldcupNotice message={worldcupNotice} onClose={()=>setWorldcupNotice(null)}/>}{profileOpen&&<YoungmanProfile onClose={()=>setProfileOpen(false)}/>} {appRequired&&<AppRequiredModal onDismiss={()=>setAppRequired(false)}/>}</main>
+)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again" onClick={searchAgain}>다른 영화 검색</button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}{worldcupNotice&&<WorldcupNotice message={worldcupNotice} onClose={()=>setWorldcupNotice(null)}/>}{wishlistOpen&&wishlistData&&<WishlistScreen initialData={wishlistData} onClose={()=>{setWishlistOpen(false);setWishlistData(null)}}/>}
+{profileOpen&&<YoungmanProfile onClose={()=>setProfileOpen(false)}/>} {appRequired&&<AppRequiredModal onDismiss={()=>setAppRequired(false)}/>}</main>
 }
