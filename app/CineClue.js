@@ -3990,9 +3990,6 @@ useEffect(() => {
         'Coupang Play',
         'Watcha',
         'wavve',
-        'Apple TV+',
-        'YouTube',
-        'U+모바일tv'
       ]
       return (data.results?.KR?.flatrate ?? []).filter(provider =>
         allowedProviders.includes(provider.provider_name)

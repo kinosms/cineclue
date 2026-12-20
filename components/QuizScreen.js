@@ -1918,28 +1918,71 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
 
                             {/* 감독 */}
+
                             <div style={{
+
                               display: 'flex',
-                              alignItems: 'center',
+
+                              alignItems: 'flex-start',
+
                               gap: 10,
+
                               fontSize: '0.75rem',
+
                               color: movieInfoTextColor,
+
+                              lineHeight: 1.5
+
                             }}>
+
                               <span style={{
+
                                 width: 38,
+
                                 flexShrink: 0,
+
                                 whiteSpace: 'nowrap',
+
                                 fontSize: '0.75rem'
+
                               }}>
+
                                 감독
+
                               </span>
-                              <span>
+
+                              <span style={{
+
+                                flex: 1,
+
+                                minWidth: 0,
+
+                                display: '-webkit-box',
+
+                                WebkitLineClamp: 2,
+
+                                WebkitBoxOrient: 'vertical',
+
+                                overflow: 'hidden',
+
+                                textOverflow: 'ellipsis',
+
+                                overflowWrap: 'anywhere'
+
+                              }}>
+
                                 {
+
                                   m.credits?.crew
+
                                     ?.find(p => p.job === 'Director')
+
                                     ?.name || '-'
+
                                 }
+
                               </span>
+
                             </div>
 
                             {/* 배우 */}
