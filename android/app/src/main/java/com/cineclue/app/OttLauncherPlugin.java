@@ -28,6 +28,47 @@ public class OttLauncherPlugin extends Plugin {
         ));
 
     @PluginMethod
+    public void openApp(PluginCall call) {
+        String packageName = call.getString("packageName");
+
+        if (packageName == null ||
+            !ALLOWED_PACKAGES.contains(packageName)) {
+            call.reject("Invalid OTT target");
+            return;
+        }
+
+        getActivity().runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            PackageManager pm = getContext().getPackageManager();
+
+            try {
+                pm.getPackageInfo(packageName, 0);
+                result.put("installed", true);
+            } catch (PackageManager.NameNotFoundException e) {
+                result.put("installed", false);
+                result.put("completed", false);
+                call.resolve(result);
+                return;
+            }
+
+            try {
+                Intent intent = pm.getLaunchIntentForPackage(packageName);
+
+                if (intent == null) {
+                    result.put("completed", false);
+                } else {
+                    getActivity().startActivity(intent);
+                    result.put("completed", true);
+                }
+            } catch (Exception e) {
+                result.put("completed", false);
+            }
+
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
     public void openTitle(PluginCall call) {
         String url = call.getString("url");
         String packageName = call.getString("packageName");

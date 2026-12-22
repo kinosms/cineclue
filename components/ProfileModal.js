@@ -1,5 +1,6 @@
 'use client'
 
+import PosterImage from './PosterImage'
 import { useState, useEffect } from 'react'
 import { Capacitor } from '@capacitor/core'
 import MovieFlipCard from './MovieFlipCard'
@@ -1566,8 +1567,8 @@ if (!showProfile) return null
             }}>
 
               {/* 포스터 */}
-              <img
-                src={`https://image.tmdb.org/t/p/w500${recommendMovie.poster_path}`}
+              <PosterImage
+                movie={recommendMovie} size="w500"
                 alt=""
                 style={{
                   width: '60%',

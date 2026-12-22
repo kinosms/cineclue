@@ -242,6 +242,7 @@ export async function getWishlistMovies({
         year,
         final_genre,
         poster_path,
+        custom_poster_path,
         backdrop_path,
         runtime,
         overview,

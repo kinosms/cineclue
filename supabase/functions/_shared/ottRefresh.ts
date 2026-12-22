@@ -45,7 +45,8 @@ function reply(status: number, body: object) {
 
 export async function handleOttRefresh(
   req: Request,
-  wishlistOnly: boolean
+  wishlistOnly: boolean,
+  adminOnly: boolean = false
 ): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -90,18 +91,43 @@ export async function handleOttRefresh(
 
     const userId = auth.user.id;
 
-    const { data: active, error: sessionError } =
-      await client.rpc("cineclue_check_session");
+    if (adminOnly) {
+      if (auth.user.is_anonymous) {
+        return reply(403, { error: "ADMIN_REQUIRED" });
+      }
 
-    if (sessionError || active !== true) {
-      return reply(403, { error: "INACTIVE_SESSION" });
+      const adminAuth = createClient(url, serviceKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      });
+
+      const { data: member, error: memberError } = await adminAuth
+        .from("admin_users")
+        .select("user_id")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (memberError) throw memberError;
+
+      if (!member) {
+        return reply(403, { error: "ADMIN_REQUIRED" });
+      }
+    } else {
+      const { data: active, error: sessionError } =
+        await client.rpc("cineclue_check_session");
+
+      if (sessionError || active !== true) {
+        return reply(403, { error: "INACTIVE_SESSION" });
+      }
     }
 
     const body = await req.json().catch(() => null);
 
     if (
       !Array.isArray(body?.movie_ids) ||
-      body.movie_ids.length > MAX_MOVIES ||
+      body.movie_ids.length > (adminOnly ? 1 : MAX_MOVIES) ||
       body.movie_ids.some(
         (id: unknown) =>
           typeof id !== "number" ||
@@ -367,6 +393,8 @@ export async function handleOttRefresh(
 
     // WISHLIST에서만 작품 바로가기 ID를 수집한다.
     // 일반 퀴즈의 OTT 방영정보 조회에는 적용하지 않는다.
+    const idStates: Record<number, string> = {};
+
     async function collectWishlistIds() {
       const candidates = (movieResult.data ?? []).filter(
         movie =>
@@ -398,7 +426,10 @@ export async function handleOttRefresh(
           for (let i = 0; i < idTargets.length; i += 3) {
             await Promise.all(
               idTargets.slice(i, i + 3).map(
-                movie => collectMovieOttIds(admin, movie)
+                async movie => {
+                  idStates[movie.id] =
+                    await collectMovieOttIds(admin, movie);
+                }
               )
             );
           }
@@ -408,7 +439,9 @@ export async function handleOttRefresh(
       }
     }
 
-    if (wishlistOnly) {
+    if (adminOnly) {
+      await collectWishlistIds();
+    } else if (wishlistOnly) {
       const runtime = (globalThis as any).EdgeRuntime;
 
       if (typeof runtime?.waitUntil === "function") {
@@ -438,6 +471,7 @@ export async function handleOttRefresh(
 
     return reply(200, {
       refreshed,
+      ...(adminOnly ? { id_collection: idStates } : {}),
       movies: ids.map(id => ({
         movie_id: id,
         status: states[id] ?? "unknown",

@@ -1,5 +1,6 @@
 'use client'
 
+import PosterImage from '../../components/PosterImage'
 import { Capacitor } from '@capacitor/core'
 import { useOttPopup, OttPopup } from '../../components/OttPopup'
 
@@ -28,11 +29,11 @@ const providerOrder = [
 ]
 
 const providerLogos = {
-  netflix: '/rK1KljqmbvO9HQa1PBFLILWah72.png',
-  disneyplus: '/5eZ872CghnHFLB1j8grszbrx0dx.png',
-  tving: '/w4ov8Zx73eu2TjHsDs5EmiuYKA4.png',
-  wavve: '/mh1vBeclG7Eq15TjRnmyustqp3v.png',
-  watcha: '/ppQIS7UMtBwJSspSoGqDR8wO1Gr.png'
+  netflix: '/ott/netflix.webp',
+  disneyplus: '/ott/disneyplus.webp',
+  tving: '/ott/tving.webp',
+  wavve: '/ott/wavve.webp',
+  watcha: '/ott/watcha.webp'
 }
 
 function WishlistRow({ row, onRemove, onOttClick }) {
@@ -88,11 +89,9 @@ function WishlistRow({ row, onRemove, onOttClick }) {
   return (
     <article className="wl-row">
       <div className="wl-movie">
-        <img
+        <PosterImage
           className="wl-poster"
-          src={movie.poster_path
-            ? `https://image.tmdb.org/t/p/w185${movie.poster_path}`
-            : '/no_poster.webp'}
+          movie={movie} size="w185"
           alt={movie.title}
           loading="lazy"
           onError={e => {
@@ -103,7 +102,30 @@ function WishlistRow({ row, onRemove, onOttClick }) {
         />
 
         <div className="wl-info">
-          <h3 title={movie.title}>{movie.title}</h3>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) 32px',
+            alignItems: 'start',
+            gap: 6
+          }}>
+            <h3
+              title={movie.title}
+              style={{
+                minWidth: 0,
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere'
+              }}
+            >{movie.title}</h3>
+
+            <WishlistButton
+              movieId={row.movie_id}
+              iconOnly
+              color="#fff2dc"
+              onChange={status => {
+                if (!status.wished) onRemove(row.movie_id)
+              }}
+            />
+          </div>
 
           <div className="wl-original">
             {movie.title_en || '-'}
@@ -139,15 +161,7 @@ function WishlistRow({ row, onRemove, onOttClick }) {
               </button>
             )}
 
-            <div className="wl-heart">
-              <WishlistButton
-                movieId={row.movie_id}
-                color="#fff2dc"
-                onChange={status => {
-                  if (!status.wished) onRemove(row.movie_id)
-                }}
-              />
-            </div>
+
           </div>
         </div>
       </div>
@@ -176,9 +190,9 @@ function WishlistRow({ row, onRemove, onOttClick }) {
               onClick={() => onOttClick(provider, movie)}
               aria-label={`${providerNames[provider.provider] || provider.provider} 앱 연결`}
             >
-              {provider.logo_path && (
+              {providerLogos[provider.provider] && (
                 <img
-                  src={`https://image.tmdb.org/t/p/w92${provider.logo_path}`}
+                  src={providerLogos[provider.provider]}
                   alt=""
                 />
               )}
@@ -335,7 +349,6 @@ export default function WishlistScreen({ onClose, initialData, onRefresh }) {
               >
                 <img
                   src={
-                    'https://image.tmdb.org/t/p/w92' +
                     providerLogos[provider]
                   }
                   alt={providerNames[provider]}

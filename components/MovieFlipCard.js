@@ -1,5 +1,6 @@
 'use client'
 
+import {posterSrc,fallbackPoster} from '../library/posters'
 import {
 
   playSound,
@@ -12,7 +13,7 @@ import WishlistButton from './WishlistButton'
 
 export default function MovieFlipCard(props) {
   if (!props.showMovieCard || !props.movieCard) return null
-  return <MovieFlipCardContent key={props.movieCard.poster_path || props.movieCard.id || props.movieCard.title} {...props} />
+  return <MovieFlipCardContent key={props.movieCard.custom_poster_path || props.movieCard.poster_path || props.movieCard.id || props.movieCard.title} {...props} />
 }
 
 function MovieFlipCardContent(props) {
@@ -31,9 +32,9 @@ function MovieFlipCardContent(props) {
   const [posterRatio, setPosterRatio] = useState(2 / 3)
   const [sharpReady, setSharpReady] = useState(false)
   const posterPath = movieCard?.poster_path
-  const sharpSrc = posterPath ? `https://image.tmdb.org/t/p/w500${posterPath}` : '/no_poster.webp'
+  const sharpSrc = posterSrc(movieCard)
   const previewSize = movieCard?.cardPreviewSize
-  const previewSrc = posterPath && ['w185', 'w342'].includes(previewSize)
+  const previewSrc = !movieCard?.custom_poster_path && posterPath && ['w185', 'w342'].includes(previewSize)
     ? `https://image.tmdb.org/t/p/${previewSize}${posterPath}` : null
   const visibleProviders = watchProviders?.slice(0, 3) || []
 
@@ -124,6 +125,7 @@ function MovieFlipCardContent(props) {
               )}
               <img
                 src={sharpSrc}
+                onError={e=>{if (!fallbackPoster(e.currentTarget,movieCard) && !e.currentTarget.src.endsWith('/no_poster.webp')) e.currentTarget.src='/no_poster.webp'}}
                 alt="poster"
                 onLoad={async e => {
                   const img = e.currentTarget
@@ -280,7 +282,7 @@ function MovieFlipCardContent(props) {
                             </div>
                           )}
                           <img
-                            src={`https://image.tmdb.org/t/p/w92${provider.logo_path}`}
+                            src={`/ott/${provider.provider}.webp`}
                             alt={provider.provider_name}
                             title={provider.provider_name}
                             style={{
@@ -295,12 +297,7 @@ function MovieFlipCardContent(props) {
                     </div>
                   )}
 
-                  {movieCardFlipped && (
-                    <WishlistButton
-                      movieId={movieCard.id}
-                      color="rgba(255,255,255,0.85)"
-                    />
-                  )}
+
                   </div>
                 </div>
                 {[
@@ -371,7 +368,7 @@ function MovieFlipCardContent(props) {
 
                   movieCard.credits?.cast
 
-                    ?.slice(0, 3)
+                    ?.slice(0, 10)
 
                     ?.map(a => a.name)
 
@@ -385,6 +382,7 @@ function MovieFlipCardContent(props) {
                     key={i}
                     style={{
                       display: 'flex',
+                      alignItems: 'flex-start',
                       marginBottom: 10
                     }}
                   >
@@ -425,6 +423,22 @@ function MovieFlipCardContent(props) {
                         v || '-'
                       )}
                     </div>
+
+                    {k === '개봉' && movieCardFlipped && (
+                      <div style={{
+                        flexShrink: 0,
+                        alignSelf: 'flex-start',
+                        display: 'flex',
+                        marginLeft: 4
+                      }}>
+                        <WishlistButton
+                          movieId={movieCard.id}
+                          color="rgba(255,255,255,0.85)"
+                          fontSize="0.82rem"
+                          compact
+                        />
+                      </div>
+                    )}
                   </div>
                 ))}
 

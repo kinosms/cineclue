@@ -1,5 +1,7 @@
 'use client'
 
+import {posterSrc} from '../library/posters'
+import PosterImage from './PosterImage'
 import { Capacitor } from '@capacitor/core'
 import { playSound} from '../library/audioManager'
 import { isAndroidApp } from '../utils/platform'
@@ -347,13 +349,13 @@ queueFrame(countUp)
   // Warm only revealed posters, without delaying the result animation or taps.
   const cardPreloadKey = [...new Set(results.slice(0, 5)
     .filter(r => (r.correct === true || showAnswers.includes(r.id)) && r.poster_path)
-    .map(r => r.poster_path))].join('|')
+    .map(r => posterSrc(r)))].join('|')
   useEffect(() => {
     if ((!revealStarted && !skipResultAnimation) || !cardPreloadKey) return
     const images = cardPreloadKey.split('|').map(path => {
       const img = new Image()
       img.fetchPriority = 'low'
-      img.src = `https://image.tmdb.org/t/p/w500${path}`
+      img.src = path
       return img
     })
     return () => { images.length = 0 }
@@ -755,7 +757,7 @@ const sortedRanking = [...patchedRanking].sort(
 
                       {/* 영화 포스터 */}
                       {isRevealed && r.poster_path && (
-                        <img
+                        <PosterImage
                         onLoad={async (e) => {
 
                           const img = e.currentTarget
@@ -788,7 +790,7 @@ const sortedRanking = [...patchedRanking].sort(
                           }))
 
                         }}
-                          src={`https://image.tmdb.org/t/p/w185${r.poster_path}`}
+                          movie={r} size="w185"
                           alt={r.title || ''}
                           loading="eager"
                           decoding="sync"

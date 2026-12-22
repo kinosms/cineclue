@@ -1,5 +1,6 @@
 // components/CastingQuiz.js
 
+import PosterImage from './PosterImage'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import './CastingQuiz.css'
 import MovieFlipCard from './MovieFlipCard'
@@ -341,10 +342,10 @@ export default function CastingQuiz({
               posterLoaded ? 'loaded' : '',
             ].join(' ')}
           >
-            <img
+            <PosterImage
               key={quiz.answerMovie.id}
               className="casting-answer-poster"
-              src={`https://image.tmdb.org/t/p/w500${quiz.answerMovie.poster_path}`}
+              movie={quiz.answerMovie} size="w500"
               alt={quiz.answerMovie.title}
               onLoad={() => setPosterLoaded(true)}
             />

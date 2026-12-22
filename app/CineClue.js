@@ -1,4 +1,5 @@
 'use client'
+import {posterSrc} from '../library/posters'
 import { fetchMovieOtt } from '../library/movieOtt'
 import { App } from '@capacitor/app'
 import { useNativeRecordBackup } from '../library/nativeRecordBackup'
@@ -2723,9 +2724,7 @@ function confirmLevelTitle() {
         youtubeKey
       }
       const posterUrl =
-        movieData.poster_path
-          ? `https://image.tmdb.org/t/p/w500${movieData.poster_path}`
-          : null
+        posterSrc(movieData, "w500")
       if (posterUrl) {
         const img = new Image()
         img.src = posterUrl
@@ -4001,7 +4000,7 @@ useEffect(() => {
       genres: Array.isArray(movie.genres) ? movie.genres : [],
       youtubeKey: movie.youtube_key || movie.youtubeKey || null
     }
-    const urls = [card.poster_path ? `https://image.tmdb.org/t/p/w500${card.poster_path}` : '/no_poster.webp',
+    const urls = [posterSrc(card, "w500"),
       card.backdrop_path ? `https://image.tmdb.org/t/p/w780${card.backdrop_path}` : null].filter(Boolean)
     const warm = url => new Promise(resolve => {
       const img = new Image()
@@ -4924,9 +4923,7 @@ async function createCastingQuiz() {
       ...hintActors,
       ...decoyActors
     ].map(a => a.profile)
-    const posterUrl = answerMovieForCard.poster_path
-      ? `https://image.tmdb.org/t/p/w500${answerMovieForCard.poster_path}`
-      : null
+    const posterUrl = posterSrc(answerMovieForCard, "w500")
     await Promise.all([
       ...actorImageUrls.map(preloadImage),
       preloadImage(posterUrl)
@@ -5078,11 +5075,7 @@ const goNextCastingQuiz = () => {
           const tmdbStartedAt = performance.now()
           const tmdb = await loadTMDB(movie)
           const providersPromise = preloadMovieOtt(movie.id)
-          const posterUrl = movie.poster_path
-
-            ? `https://image.tmdb.org/t/p/w185${movie.poster_path}`
-
-            : null
+          const posterUrl = posterSrc(movie, "w185")
 
           if (posterUrl) {
 
@@ -5267,11 +5260,7 @@ const goNextCastingQuiz = () => {
 
       const tmdb = await loadTMDB(baseMovie)
 
-      const posterUrl = baseMovie.poster_path
-
-        ? `https://image.tmdb.org/t/p/w185${baseMovie.poster_path}`
-
-        : null
+      const posterUrl = posterSrc(baseMovie, "w185")
 
       if (posterUrl) {
         await new Promise(resolve => {
@@ -5292,6 +5281,7 @@ const goNextCastingQuiz = () => {
             .map(h => h.hint_text)
           : [],
         tmdbLoaded: true,
+        custom_poster_path: baseMovie.custom_poster_path || null,
         poster_path: baseMovie.poster_path || movie.poster_path || null,
         backdrop_path: tmdb?.backdrop_path || movie.backdrop_path || null,
         overview: baseMovie.overview || movie.overview || tmdb?.overview || '',
@@ -5492,6 +5482,7 @@ const goNextCastingQuiz = () => {
           genre: m.final_genre || '',
           grade: primaryGrade, 
 
+          custom_poster_path: m.custom_poster_path || null,
           poster_path: m.poster_path || null,
           backdrop_path: m.backdrop_path || null,
           overview: m.overview || '',
@@ -5596,6 +5587,7 @@ const goNextCastingQuiz = () => {
           genre: m.final_genre || '',
           grade: primaryGrade, 
 
+          custom_poster_path: m.custom_poster_path || null,
           poster_path: m.poster_path || null,
           backdrop_path: m.backdrop_path || null,
           overview: m.overview || '',
@@ -5690,7 +5682,8 @@ const goNextCastingQuiz = () => {
     country: m.country,
     genre: m.final_genre || '',
     grade: primaryGrade, 
-    poster_path: m.poster_path || null,
+    custom_poster_path: m.custom_poster_path || null,
+          poster_path: m.poster_path || null,
     backdrop_path: m.backdrop_path || null,
     overview: m.overview || '',
     tmdb_id: m.tmdb_id || null,
@@ -6000,7 +5993,8 @@ useEffect(() => {
 
               tmdbLoaded: true,
 
-              poster_path: m.poster_path || null,
+              custom_poster_path: m.custom_poster_path || null,
+          poster_path: m.poster_path || null,
 
               backdrop_path: tmdb?.backdrop_path || m.backdrop_path || null,
 

@@ -1,6 +1,8 @@
 // Collection.js
 'use client'
 
+import {posterSrc} from '../library/posters'
+import PosterImage from './PosterImage'
 import { useEffect, useRef, useState } from 'react'
 import { playSound } from '../library/audioManager'
 
@@ -111,8 +113,7 @@ export default function Collection(props) {
 
   async function preloadImages(rows, signal) {
     const size = layoutRef.current === 'stack' ? 'w342' : 'w185'
-    const urls = rows.slice(0, 10).map(p => p.movie_data?.poster_path
-      ? `https://image.tmdb.org/t/p/${size}${p.movie_data.poster_path}` : '/no_poster.webp')
+    const urls = rows.slice(0, 10).map(p => posterSrc(p.movie_data,size))
     const deadline = Date.now() + 2000
     let cursor = 0
     await Promise.all(Array.from({ length: Math.min(5, urls.length) }, async () => {
@@ -944,16 +945,8 @@ export default function Collection(props) {
 
               >
 
-                <img
-                  src={
-
-                    poster.movie_data?.poster_path
-
-                      ? `https://image.tmdb.org/t/p/w342${poster.movie_data.poster_path}`
-
-                      : '/no_poster.webp'
-
-                  }
+                <PosterImage
+                  movie={poster.movie_data} size="w342"
                   alt={poster.movie_data?.title}
                   loading={localIndex < 10 ? 'eager' : 'lazy'}
                   decoding="async"
@@ -1068,12 +1061,8 @@ export default function Collection(props) {
                 }}
               >
 
-                <img
-                  src={
-                    poster.movie_data?.poster_path
-                      ? `https://image.tmdb.org/t/p/w185${poster.movie_data.poster_path}`
-                      : '/no_poster.webp'
-                  }
+                <PosterImage
+                  movie={poster.movie_data} size="w185"
 
                   alt={poster.movie_data?.title}
 

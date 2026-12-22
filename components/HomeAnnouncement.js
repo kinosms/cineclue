@@ -1,6 +1,13 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
 import './HomeAnnouncement.css'
+import {
+  fetchHomeRecommendation,
+  markRecommendationRead
+} from '../library/homeRecommendation'
+
+// 앱 실행 세션 동안 유지. 홈 화면 재진입 시 초기화하지 않음.
+let sessionPopupShown = false
 
 // Same ranking order as RankingScreen; use the full shared ranking RPC.
 async function rankDropBatch(client, userId, cancelled) {
@@ -56,69 +63,178 @@ async function rankDropBatch(client, userId, cancelled) {
 
 // Fetch only notices permitted by Supabase RLS for the current account.
 export function useHomeAnnouncement(active, userId, client) {
-  const [queue, setQueue] = useState([])
-  const dismissed = useRef(new Set())
+  const [notice, setNotice] = useState(null)
+
   useEffect(() => {
-    setQueue([])
-    if (!active || !userId || !client) return
+    if (!active || !userId || !client || sessionPopupShown) return
+
     let cancelled = false
+
     const timer = setTimeout(async () => {
       try {
-        const { data: sessionData, error: sessionError } = await client.auth.getSession()
-        if (sessionError || sessionData?.session?.user?.id !== userId || cancelled) return
-        const { data, error } = await client.from('home_announcements')
-          .select('id,pages,notice_type').order('created_at', { ascending: true }).order('id', { ascending: true })
+        const { data: sessionData, error: sessionError } =
+          await client.auth.getSession()
+
+        if (sessionError ||
+            sessionData?.session?.user?.id !== userId ||
+            cancelled || sessionPopupShown) return
+
+        const { data, error } = await client
+          .from('home_announcements')
+          .select('id,pages,notice_type')
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+
         if (error) throw error
         if (cancelled || !Array.isArray(data)) return
-        const batches = await Promise.all(['guide', 'notice'].map(async kind => {
-          const table = kind === 'guide' ? 'home_guide_reads' : 'home_announcement_reads'
+
+        let selected = null
+
+        // 1. 최초 가이드
+        // 2. 일반 공지
+        for (const kind of ['guide', 'notice']) {
+          const table = kind === 'guide'
+            ? 'home_guide_reads'
+            : 'home_announcement_reads'
+
           const rows = data.filter(row => row.notice_type === kind)
-          if (!rows.length) return null
-          const { data: reads, error: readError } = await client.from(table)
-            .select('announcement_id').eq('user_id', userId).in('announcement_id', rows.map(row => row.id))
+          if (!rows.length) continue
+
+          const { data: reads, error: readError } = await client
+            .from(table)
+            .select('announcement_id')
+            .eq('user_id', userId)
+            .in('announcement_id', rows.map(row => row.id))
+
           if (readError) throw readError
-          const seen = new Set((reads || []).map(row => row.announcement_id))
-          const pending = rows.filter(row => !seen.has(row.id) && !dismissed.current.has(`${userId}:${kind}:${row.id}`)
-            && Array.isArray(row.pages) && row.pages.some(page => typeof page === 'string' && page.trim()))
-          if (!pending.length) return null
-          return { userId, kind, table, ids: pending.map(row => row.id), pages: pending.flatMap(row => row.pages.filter(page => typeof page === 'string' && page.trim())) }
-        }))
-        let rank = null
-        try { rank = await rankDropBatch(client, userId, () => cancelled) }
-        catch (error) { console.warn('[HomeAnnouncement] 랭킹 조회 실패', error?.message || error) }
-        if (!cancelled) {
-          const pending = batches.filter(Boolean)
-          if (rank) {
-            const notice = pending.find(row => row.kind === 'notice')
-            if (notice) { notice.pages.push(...rank.pages); notice.acknowledge = rank.acknowledge }
-            else pending.push({userId, kind: 'rank', ids: [], pages: rank.pages, acknowledge: rank.acknowledge})
+          if (cancelled) return
+
+          const seen = new Set(
+            (reads || []).map(row => row.announcement_id)
+          )
+
+          const pending = rows.filter(row =>
+            !seen.has(row.id) &&
+            Array.isArray(row.pages) &&
+            row.pages.some(page =>
+              typeof page === 'string' && page.trim()
+            )
+          )
+
+          if (!pending.length) continue
+
+          selected = {
+            userId,
+            kind,
+            table,
+            ids: pending.map(row => row.id),
+            pages: pending.flatMap(row =>
+              row.pages.filter(page =>
+                typeof page === 'string' && page.trim()
+              )
+            )
           }
-          setQueue(pending)
+
+          break
         }
+
+        // 3. 추천영화
+        if (!selected) {
+          const recommendation =
+            await fetchHomeRecommendation(client, userId)
+
+          if (recommendation) {
+            selected = {
+              userId,
+              kind: 'recommendation',
+              ids: [recommendation.id],
+              recommendation
+            }
+          }
+        }
+
+        // 4. 랭킹 하락
+        if (!selected && !cancelled) {
+          try {
+            const rank = await rankDropBatch(
+              client, userId, () => cancelled
+            )
+
+            if (rank) {
+              selected = {
+                userId,
+                kind: 'rank',
+                ids: [],
+                pages: rank.pages,
+                acknowledge: rank.acknowledge
+              }
+            }
+          } catch (error) {
+            console.warn('[HomeAnnouncement] 랭킹 조회 실패', error)
+          }
+        }
+
+        if (cancelled || sessionPopupShown || !selected) return
+
+        sessionPopupShown = true
+        setNotice(selected)
+
+        if (selected.kind === 'recommendation') {
+          try {
+            await markRecommendationRead(
+              client, userId, selected.recommendation.id
+            )
+          } catch (error) {
+            console.warn('[HomeAnnouncement] 추천영화 이력 저장 실패', error)
+          }
+        }
+
       } catch (error) {
-        if (!cancelled) console.warn('[HomeAnnouncement] 조회 실패', error?.message || error)
+        if (!cancelled) {
+          console.warn('[HomeAnnouncement] 조회 실패', error)
+        }
       }
     }, 700)
-    return () => { cancelled = true; clearTimeout(timer) }
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [active, userId, client])
 
-  const notice = queue[0]
   if (!active || !notice || notice.userId !== userId) return null
-  return { key: `${userId}:${notice.kind}:${notice.ids.join(',')}`, pages: notice.pages, close: () => {
-    const { ids, kind, table } = notice
-    try { notice.acknowledge?.() } catch (error) { console.warn('[HomeAnnouncement] 랭킹 확인 저장 실패', error) }
-    ids.forEach(id => dismissed.current.add(`${userId}:${kind}:${id}`))
-    setQueue(previous => previous[0] === notice ? previous.slice(1) : previous)
-    void Promise.all(ids.map(async id => {
-      try {
-        const { error } = await client.from(table).insert({ user_id: userId, announcement_id: id })
-        if (error && error.code !== '23505') throw error
-      } catch (error) {
-        console.warn('[HomeAnnouncement] 확인 이력 저장 실패', error?.message || error)
-      }
-    }))
-  } }
 
+  return {
+    ...notice,
+    key: `${userId}:${notice.kind}:${notice.ids.join(',')}`,
+    close: () => {
+      setNotice(null)
+
+      try {
+        notice.acknowledge?.()
+      } catch (error) {
+        console.warn('[HomeAnnouncement] 랭킹 확인 저장 실패', error)
+      }
+
+      if (notice.kind === 'recommendation') return
+
+      void Promise.all(notice.ids.map(async id => {
+        try {
+          const { error } = await client
+            .from(notice.table)
+            .insert({
+              user_id: userId,
+              announcement_id: id
+            })
+
+          if (error && error.code !== '23505') throw error
+
+        } catch (error) {
+          console.warn('[HomeAnnouncement] 확인 이력 저장 실패', error)
+        }
+      }))
+    }
+  }
 }
 
 export default function HomeAnnouncement({ pages, onClose }) {

@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import { irisNavigate, irisReveal } from '../library/videoShopTransition'
 import ModeEffects from './ModeEffects'
 import HomeAnnouncement, { useHomeAnnouncement } from './HomeAnnouncement'
+import HomeMovieRecommendation from './HomeMovieRecommendation'
 
 export default function ModeScreen(props) {
 
@@ -682,7 +683,51 @@ async function handleModeStart(m) {
 
           
         </div>
-        {screen === 'grade' && !appLaunchBlocked && !showSettings && !settingsPage && !loading && announcement && <HomeAnnouncement key={announcement.key} pages={announcement.pages} onClose={announcement.close} />}
+        {screen === 'grade' && !appLaunchBlocked && !showSettings && !settingsPage && !loading && announcement && (
+          announcement.kind === 'recommendation' ? (
+            <HomeMovieRecommendation
+              key={announcement.key}
+              recommendation={announcement.recommendation}
+              worldcupLocked={worldcupLocked}
+              onClose={announcement.close}
+              onPlay={modeKey => {
+                const mode = ERA_MODES.find(m => m.key === modeKey)
+                if (!mode || loading || startingRef.current) return
+                announcement.close()
+                void handleModeStart(mode)
+              }}
+              onWorldcup={recommendation => {
+                if (!webOnly && !trophyReady) {
+                  retryTrophies?.()
+                  showAppToast('미션 정보를 확인 중입니다.')
+                  return
+                }
+
+                const category = recommendation.worldcup
+                if (!category) return
+
+                sessionStorage.setItem(
+                  'cineclue:worldcup:recommendation',
+                  JSON.stringify({
+                    id: recommendation.id,
+                    genre: category.genre_key,
+                    period: category.period_key
+                  })
+                )
+
+                announcement.close()
+                document.activeElement?.blur()
+                irisNavigate(router, '/cine-worldcup')
+              }}
+            />
+          ) : (
+            <HomeAnnouncement
+              key={announcement.key}
+              pages={announcement.pages}
+              onClose={announcement.close}
+            />
+          )
+        )}
       </div>
     </div>
   )

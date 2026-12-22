@@ -1,4 +1,6 @@
 'use client'
+import {posterSrc} from '../library/posters'
+import PosterImage from './PosterImage'
 import { useEffect, useRef, useState } from 'react'
 import { playSound } from '../library/audioManager'
 
@@ -75,7 +77,7 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
             movies.push(row.movie_data)
           }
         }
-        await warm(movies.map(m => m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : '/no_poster.webp'))
+        await warm(movies.map(m => posterSrc(m)))
         await warm(movies.map(m => m.backdrop_path ? `https://image.tmdb.org/t/p/w780${m.backdrop_path}` : null))
       } catch { /* Optional preload; click still uses normal lookup. */ }
     }, 150)
@@ -102,7 +104,7 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
       if (controller.signal.aborted) throw new Error('Card timeout')
       clearTimeout(timer)
       setWatchProviders([])
-      setMovieCard(movie)
+      setMovieCard({...movie, custom_poster_path: slot.custom_poster_path || null})
       setMovieCardFlipped(false)
       setShowMovieCard(true)
       setOpening(null)
@@ -228,7 +230,7 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
 
               {m.posters.map((path,i) => path ? (
                 <button key={i} type="button" className="trophy-slot" aria-label={`${i+1}번 포스터 상세 보기`} disabled={opening !== null} onClick={() => openPoster(m.slots[i])}>
-                  <Placeholder/><img src={path === '/no_poster.webp' ? path : `https://image.tmdb.org/t/p/w185${path}`} alt={`${m.title} ${i+1}번`} loading="lazy" onError={e=>{e.currentTarget.style.display='none'}}/>
+                  <Placeholder/><PosterImage movie={m.slots[i]} size="w185" alt={`${m.title} ${i+1}번`} loading="lazy" onError={e=>{e.currentTarget.style.display='none'}}/>
                   {opening === m.slots[i].movie_id && <span style={{position:'absolute',inset:0,display:'grid',placeItems:'center',background:'#0009',color:'#fff',fontSize:11}}>불러오는 중</span>}
                 </button>
               ) : <div key={i} className="trophy-slot" aria-label={`${i+1}번 포스터 미획득`}><Placeholder/></div>)}

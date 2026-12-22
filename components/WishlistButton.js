@@ -30,7 +30,10 @@ export default function WishlistButton(props) {
 function WishlistButtonContent({
   movieId,
   color = '#ffffff',
-  activeColor = '#ef4444',
+  activeColor = '#d4af68',
+  iconOnly = false,
+  fontSize = 'inherit',
+  compact = false,
   disabled = false,
   onChange
 }) {
@@ -190,10 +193,10 @@ function WishlistButtonContent({
         type="button"
         aria-label={
           error
-            ? '찜하기 다시 시도'
+            ? '위시리스트 다시 시도'
             : wished
-              ? '찜하기 해제'
-              : '찜하기'
+              ? '위시리스트에서 제거'
+              : '위시리스트에 추가'
         }
         aria-pressed={wished}
         aria-busy={busy}
@@ -204,26 +207,28 @@ function WishlistButtonContent({
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          width: 32,
+          width: iconOnly ? 32 : 'auto',
+          gap: 4,
           flexShrink: 0,
-          minHeight: 32,
-          padding: 0,
+          minHeight: compact ? 0 : 32,
+          padding: iconOnly ? 0 : '0 2px',
           border: 0,
           outlineOffset: 3,
           background: 'transparent',
           color,
           opacity: busy || disabled || !status ? 0.5 : 1,
           cursor: disabled || busy ? 'default' : 'pointer',
-          fontSize: '0.78rem',
-          fontWeight: 700,
+          fontSize,
+          fontWeight: 600,
+          lineHeight: compact ? 1.5 : 1.2,
           fontVariantNumeric: 'tabular-nums',
           whiteSpace: 'nowrap',
           WebkitTapHighlightColor: 'transparent'
         }}
       >
         <svg
-          width="24"
-          height="24"
+          width={iconOnly ? 18 : '1em'}
+          height={iconOnly ? 18 : '1em'}
           viewBox="0 0 24 24"
           fill={wished ? iconColor : 'none'}
           stroke={iconColor}
@@ -235,22 +240,14 @@ function WishlistButtonContent({
           style={{
             flexShrink: 0,
             animation: animate
-              ? 'wishlistHeartPop 280ms ease-out'
+              ? 'wishlistBookmarkPop 280ms ease-out'
               : 'none',
             transition: 'fill 150ms ease, stroke 150ms ease'
           }}
         >
-          <path d="
-            M12 21
-            C10.8 20.2 2 14.5 2 8.8
-            C2 5.1 4.5 3 7.4 3
-            C9.5 3 11.1 4.1 12 5.8
-            C12.9 4.1 14.5 3 16.6 3
-            C19.5 3 22 5.1 22 8.8
-            C22 14.5 13.2 20.2 12 21
-            Z
-          " />
+          <path d="M6 3 H18 V21 L12 17 L6 21 Z" />
         </svg>
+        {!iconOnly && <span>위시리스트</span>}
 
 
       </button>
@@ -259,7 +256,7 @@ function WishlistButtonContent({
         <dialog
           ref={limitDialog}
           className="wishlist-limit-dialog"
-          aria-label="비디오 대여목록 안내"
+          aria-label="위시리스트 안내"
           onClick={e => e.stopPropagation()}
           onCancel={e => {
             e.preventDefault()
@@ -267,13 +264,13 @@ function WishlistButtonContent({
           }}
         >
           <div className="wishlist-limit-title">
-            비디오 대여목록이 가득 찼습니다.
+            위시리스트가 가득 찼습니다.
           </div>
 
           <div className="wishlist-limit-message">
-            최대 60편까지 찜할 수 있습니다.
+            최대 60편까지 등록할 수 있습니다.
             <br />
-            비디오 대여목록을 정리해 주세요.
+            위시리스트를 정리해 주세요.
           </div>
 
           <button
@@ -288,7 +285,7 @@ function WishlistButtonContent({
       )}
 
       <style jsx>{`
-        @keyframes wishlistHeartPop {
+        @keyframes wishlistBookmarkPop {
           0%   { transform: scale(1); }
           45%  { transform: scale(1.22); }
           75%  { transform: scale(0.95); }

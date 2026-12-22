@@ -1,4 +1,5 @@
 'use client'
+import PosterImage from './PosterImage'
 import {
   playSound,
   pauseBgmForVideo
@@ -1783,7 +1784,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
                                 <img
 
-                                  src={`https://image.tmdb.org/t/p/w92${provider.logo_path}`}
+                                  src={`/ott/${provider.provider}.webp`}
 
                                   alt={provider.provider_name}
 
@@ -1828,8 +1829,8 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                         }}>
 
                           {m.poster_path ? (
-                            <img
-                              src={`https://image.tmdb.org/t/p/w185${m.poster_path}`}
+                            <PosterImage
+                              movie={m} size="w185"
                               alt=""
                               style={{
                                 width: '100%',
@@ -2094,6 +2095,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                             <WishlistButton
                               movieId={m.id}
                               color={movieInfoTextColor}
+                              fontSize="0.8rem"
                             />
                           </div>
                           </div>

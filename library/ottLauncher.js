@@ -53,7 +53,22 @@ const providers = {
   }
 }
 
+const appOnlyProviders = new Set(['tving', 'wavve', 'watcha'])
+
+const iosAppUrls = {
+  tving: 'tvingapp://',
+  wavve: 'https://deep.wavve.com/',
+  watcha: 'watchaplay://'
+}
+
 export function canOpenOttTitle(provider, contentId, mediaType) {
+  if (
+    Capacitor.isNativePlatform() &&
+    appOnlyProviders.has(provider)
+  ) {
+    return true
+  }
+
   return (
     Capacitor.isNativePlatform() &&
     ['netflix', 'disneyplus'].includes(provider) &&
@@ -70,6 +85,19 @@ export async function openOttTitle(provider, contentId, mediaType) {
 
   const platform = Capacitor.getPlatform()
   const config = providers[provider]
+  if (platform === 'android' && appOnlyProviders.has(provider)) {
+    return await OttLauncher.openApp({
+      packageName: config.packageName
+    })
+  }
+
+  if (platform === 'ios' && appOnlyProviders.has(provider)) {
+    return await OttLauncher.openTitle({
+      url: iosAppUrls[provider],
+      packageName: config.packageName
+    })
+  }
+
   const id = encodeURIComponent(String(contentId))
   const url = config[platform](id)
 
