@@ -571,3 +571,68 @@
 .wl-ott-popup-buttons button:not(:disabled):active {
   transform: scale(.97);
 }
+
+/* Stable OTT layout during asynchronous refresh */
+.wl-ott-slot {
+  margin-top: 12px;
+  height: 60px;
+  box-sizing: border-box;
+}
+.wl-ott-slot .wl-ott { margin-top: 0; }
+.wl-ott-slot .wl-provider:disabled {
+  opacity: .4;
+  filter: grayscale(1);
+  cursor: default;
+}
+.wl-refresh-slot {
+  height: 16px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  box-sizing: border-box;
+  line-height: 16px;
+}
+.wl-refresh-slot button { padding: 0; line-height: inherit; }
+.wl-watch-guide {
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 16px;
+  color: #cdbda7;
+}
+.wl-header { padding-bottom: 10px; }
+.wl-header p { margin: 8px 0; }
+
+
+/* OTT filter touch area improvement */
+
+.wl-toolbar {
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.wl-filters {
+  flex: 1;
+  max-width: 240px;
+  min-width: 0;
+  margin-left: auto;
+  gap: 2px;
+}
+
+.wl-filter {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  aspect-ratio: auto;
+  padding: 4px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wl-filter img {
+  width: 100%;
+  max-width: 32px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}

@@ -14,6 +14,7 @@ import { trackEvent, analyticsId } from '../library/analytics'
 import { supabase, ENABLE_SOCIAL_LOGIN, LINK_TEST_USER, LINK_TEST_USERS, testProvider, getRestoreTestClient } from '../library/supabase'
 import FlashLetterHint from './FlashLetterHint'
 import IntroScreen from '../components/IntroScreen'
+import AppVersionGate from '../components/AppVersionGate'
 import { MODE_SKINS } from '../components/ModeSkins'
 import CharacterScreen from '../components/CharacterScreen'
 import ModeScreen from '../components/ModeScreen'
@@ -784,6 +785,18 @@ function NetworkErrorScreen({ onRetry, retryCount, onHome })  {
 
 
 export default function CineClue() {
+  if (!Capacitor.isNativePlatform()) {
+    return <CineClueGame />
+  }
+
+  return (
+    <AppVersionGate>
+      <CineClueGame />
+    </AppVersionGate>
+  )
+}
+
+function CineClueGame() {
   const nativeRecord = useNativeRecordBackup()
   // Local web test only; production recovery UI is not enabled yet.
   const [sessionBlocked, setSessionBlocked] = useState(false)
@@ -818,6 +831,13 @@ export default function CineClue() {
       if (!owner) throw new Error('기존 계정을 확인할 수 없습니다.')
 
       const {data, error} = await supabase.auth.getUser()
+      console.warn('[AUTH QA]', JSON.stringify({
+        owner,
+        actualUser: data?.user?.id ?? null,
+        errorMessage: error?.message ?? null,
+        errorCode: error?.code ?? null,
+        errorStatus: error?.status ?? null
+      }))
       if (error || data?.user?.id !== owner) {
         throw new Error('기존 계정의 연결을 확인하지 못했습니다.')
       }
@@ -1861,12 +1881,142 @@ function restoreAppSnapshot(options = {}) {
   const [posterCount, setPosterCount] = useState(0)
   const [trophyData, setTrophyData] = useState({ userId: null, rows: [], status: 'loading' })
   const [trophyRetry, setTrophyRetry] = useState(0)
+  const [trophyRedeeming, setTrophyRedeeming] = useState(false)
+  const [trophyClock, setTrophyClock] = useState(Date.now())
+  const answerRevealLock = useRef(false)
+  const trophyRedeemLock = useRef(false)
+  const [trophyWallet, setTrophyWallet] = useState({
+    userId: null,
+    status: 'loading',
+    data: null
+  })
+
   useEffect(() => {
     const userId = authUser?.id
-    if (!Capacitor.isNativePlatform() || !userId || !['intro', 'grade'].includes(screen)) return
+    if (!Capacitor.isNativePlatform() || !userId ||
+        networkBlocked ||
+        !['intro', 'grade', 'result', 'quiz'].includes(screen)) return
+
     let active = true
     const controller = new AbortController()
-    setTrophyData(prev => prev.userId === userId && prev.status === 'ready' ? prev : { userId, rows: [], status: 'loading' })
+    const timer = setTimeout(() => controller.abort(), 8000)
+
+    setTrophyWallet(prev => prev.userId === userId
+      ? { ...prev, status: 'loading' }
+      : { userId, status: 'loading', data: null })
+
+    async function loadWallet() {
+      try {
+        const { data, error } = await supabase
+          .rpc('cineclue_trophy_wallet')
+          .abortSignal(controller.signal)
+
+        if (error) throw error
+
+        if (!data ||
+            !Number.isFinite(Number(data.available_trophies)) ||
+            data.available_trophies == null) {
+          throw new Error('Invalid trophy wallet')
+        }
+
+        if (active) {
+          setTrophyWallet({
+            userId,
+            status: 'ready',
+            data: {
+              ...data,
+              clock_offset_ms: Date.parse(data.server_time) - Date.now()
+            }
+          })
+        }
+      } catch (error) {
+        console.error('[Trophy wallet]', error)
+        if (active) {
+          setTrophyWallet(prev => ({
+            userId,
+            status: 'error',
+            data: prev.userId === userId ? prev.data : null
+          }))
+        }
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
+    loadWallet()
+
+    return () => {
+      active = false
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [authUser?.id, screen, posterCount, showTrophy, trophyRetry, networkBlocked])
+
+  const walletReady =
+    trophyWallet.userId === authUser?.id &&
+    trophyWallet.status === 'ready'
+
+  const walletData =
+    trophyWallet.userId === authUser?.id
+      ? trophyWallet.data
+      : null
+
+  function instantAnswerRemaining(now = Date.now()) {
+    if (!Capacitor.isNativePlatform() ||
+        !walletData?.instant_answer_until) return 0
+
+    const until = Date.parse(walletData.instant_answer_until)
+    const offset = Number(walletData.clock_offset_ms || 0)
+    if (!Number.isFinite(until)) return 0
+
+    return Math.max(0, Math.ceil((until - now - offset) / 1000))
+  }
+
+  const instantAnswerSeconds = instantAnswerRemaining(trophyClock)
+  const instantAnswerActive = instantAnswerSeconds > 0
+  const instantAnswerLabel =
+    String(Math.floor(instantAnswerSeconds / 60)).padStart(2, '0') +
+    ':' +
+    String(instantAnswerSeconds % 60).padStart(2, '0')
+
+  useEffect(() => {
+    setTrophyClock(Date.now())
+    if (!walletData?.instant_answer_until) return
+
+    const tick = () => setTrophyClock(Date.now())
+    const timer = setInterval(tick, 1000)
+
+    document.addEventListener('visibilitychange', tick)
+
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [walletData?.instant_answer_until, walletData?.clock_offset_ms])
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !authUser?.id) return
+
+    const refresh = () => {
+      if (document.visibilityState === 'visible') {
+        setTrophyClock(Date.now())
+        setTrophyRetry(v => v + 1)
+      }
+    }
+
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [authUser?.id])
+
+  useEffect(() => {
+    const userId = authUser?.id
+    if (!Capacitor.isNativePlatform() || !userId ||
+        networkBlocked || !['intro', 'grade'].includes(screen)) return
+    let active = true
+    const controller = new AbortController()
+    setTrophyData(prev => prev.userId === userId
+      ? { ...prev, status: 'loading' }
+      : { userId, rows: [], status: 'loading' })
     const timer = setTimeout(() => controller.abort(), 5000)
     async function loadTrophies() {
       try {
@@ -1875,13 +2025,131 @@ function restoreAppSnapshot(options = {}) {
         if (!Array.isArray(data?.missions) || !Array.isArray(data?.unlocked_modes)) throw new Error('Invalid trophy response')
         if (active) setTrophyData({ userId, rows: data.missions, total: data.total_trophies, unlocked: data.unlocked_modes, status: 'ready' })
       } catch (error) {
-        if (active) setTrophyData({ userId, rows: [], status: 'error' })
+        if (active) setTrophyData(prev => prev.userId === userId
+          ? { ...prev, status: 'error' }
+          : { userId, rows: [], status: 'error' })
       } finally { clearTimeout(timer) }
     }
     loadTrophies()
     return () => { active = false; clearTimeout(timer); controller.abort() }
-  }, [authUser?.id, screen, posterCount, showTrophy, trophyRetry])
+  }, [authUser?.id, screen, posterCount, showTrophy, trophyRetry, networkBlocked])
   const trophyReady = trophyData.userId === authUser?.id && trophyData.status === 'ready'
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() ||
+        !authUser?.id || !showTrophy ||
+        networkBlocked || trophyRedeeming) return
+
+    if (trophyWallet.status !== 'error' &&
+        trophyData.status !== 'error') return
+
+    const timer = setTimeout(() => {
+      setTrophyRetry(v => v + 1)
+    }, 3000)
+
+    return () => clearTimeout(timer)
+  }, [authUser?.id, showTrophy, networkBlocked,
+      trophyRedeeming, trophyWallet.status,
+      trophyData.status, trophyRetry])
+
+  async function redeemTrophy(benefitType) {
+    if (!authUser?.id || !walletReady ||
+        trophyRedeemLock.current || networkBlocked) return false
+
+    const userId = authUser.id
+    trophyRedeemLock.current = true
+    setTrophyRedeeming(true)
+
+    try {
+      const result = await saveOnce(
+        supabase,
+        userId,
+        'trophy_redeem',
+        { benefit_type: benefitType }
+      )
+
+      if (!result?.success) {
+        const messages = {
+          INSUFFICIENT_TROPHIES: '트로피가 부족합니다.',
+          BENEFIT_ALREADY_ACTIVE: '이미 혜택을 이용 중입니다.',
+          LIVES_ALREADY_FULL: '이미 생명이 가득 차 있습니다.',
+          ALREADY_EXPANDED: '이미 최대 생명이 20개입니다.',
+          CHARACTER_DEAD: '부활 후 이용해 주세요.'
+        }
+
+        showAppToast(
+          messages[result?.error] || '교환하지 못했습니다.'
+        )
+        return false
+      }
+
+      const { data: sessionData } =
+        await supabase.auth.getSession()
+
+      if (sessionData?.session?.user?.id !== userId) {
+        return false
+      }
+
+      // 재시도 응답이 과거 기록일 수 있으므로
+      // 서버의 최신 상태를 다시 조회한다.
+      const { data: latest, error } =
+        await supabase.rpc('cineclue_trophy_wallet')
+
+      if (error || !latest) {
+        setTrophyWallet(prev => prev.userId === userId
+          ? { ...prev, status: 'error' }
+          : prev)
+        showAppToast('교환되었습니다. 최신 정보를 다시 확인해 주세요.')
+        return true
+      }
+
+      const { data: verifiedSession } =
+        await supabase.auth.getSession()
+
+      if (verifiedSession?.session?.user?.id !== userId) {
+        return false
+      }
+
+      setTrophyWallet({
+        userId,
+        status: 'ready',
+        data: {
+          ...latest,
+          clock_offset_ms: Date.parse(latest.server_time) - Date.now()
+        }
+      })
+      setTrophyClock(Date.now())
+
+      setUsers(prev => prev.map(u =>
+        u.userId === userId
+          ? {
+              ...u,
+              lives: Number(latest.lives),
+              isDead: Number(latest.lives) <= 0
+            }
+          : u
+      ))
+
+      showAppToast('트로피 교환 완료')
+      return {
+        success: true,
+        lives: Number(latest.lives),
+        maxLives: Number(latest.max_lives)
+      }
+
+    } catch (error) {
+      console.error('[Trophy redemption]', error)
+      setTrophyWallet(prev => prev.userId === userId
+        ? { ...prev, status: 'error' }
+        : prev)
+      showAppToast('교환 결과를 확인하지 못했습니다.')
+      return false
+    } finally {
+      setTrophyRetry(v => v + 1)
+      trophyRedeemLock.current = false
+      setTrophyRedeeming(false)
+    }
+  }
+
   const trophyStorageKey = authUser?.id ? `cineclue_seen_trophies_${authUser.id}` : null
   const [seenTrophies, setSeenTrophies] = useState(null)
   useEffect(() => {
@@ -1891,6 +2159,49 @@ function restoreAppSnapshot(options = {}) {
     setSeenTrophies({ key: trophyStorageKey, count })
   }, [trophyStorageKey])
   const trophyTotal = Number(trophyData.total)
+
+  // TROPHY_ACQUISITION_QA_START
+  const trophyAcquisitionQaDone = useRef(false)
+
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_TROPHY_QA !== '1' ||
+        !Capacitor.isNativePlatform() ||
+        !['ac3e7934-2f87-47e0-8df2-c9d7634ab115'].includes(authUser?.id) ||
+        !trophyReady ||
+        !trophyStorageKey ||
+        seenTrophies?.key !== trophyStorageKey ||
+        trophyAcquisitionQaDone.current ||
+        trophyTotal < 2) return
+
+    trophyAcquisitionQaDone.current = true
+    setSeenTrophies({
+      key: trophyStorageKey,
+      count: trophyTotal - 2
+    })
+  }, [authUser?.id, trophyReady, trophyStorageKey,
+      trophyTotal, seenTrophies])
+  // TROPHY_ACQUISITION_QA_END
+
+  const newTrophyCount =
+    trophyReady &&
+    trophyStorageKey &&
+    seenTrophies?.key === trophyStorageKey &&
+    Number.isFinite(trophyTotal)
+      ? Math.max(0, trophyTotal - seenTrophies.count)
+      : 0
+
+  function confirmTrophyAcquisition(count) {
+    if (!trophyStorageKey || !Number.isFinite(count)) return
+
+    try {
+      localStorage.setItem(trophyStorageKey, String(count))
+    } catch {}
+
+    setSeenTrophies({
+      key: trophyStorageKey,
+      count
+    })
+  }
   const missionStorageKey = trophyStorageKey ? `${trophyStorageKey}_missions_v1` : null
   const [seenMissions, setSeenMissions] = useState(null)
   const [visibleMissionAlerts, setVisibleMissionAlerts] = useState({ key: null, ids: [] })
@@ -1930,9 +2241,8 @@ function restoreAppSnapshot(options = {}) {
       try { localStorage.setItem(missionStorageKey, missionSnapshotJson) } catch {}
       setSeenMissions({ key: missionStorageKey, rows: snapshot })
     }
-    if (Number.isFinite(trophyTotal) && seenTrophies?.key === trophyStorageKey && seenTrophies.count !== trophyTotal) {
-      try { localStorage.setItem(trophyStorageKey, String(trophyTotal)) } catch {}
-      setSeenTrophies({ key: trophyStorageKey, count: trophyTotal })
+    if (Number.isFinite(trophyTotal) && seenTrophies?.key === trophyStorageKey && seenTrophies.count > trophyTotal) {
+      confirmTrophyAcquisition(trophyTotal)
     }
   }, [showTrophy, screen, trophyReady, missionStorageKey, missionSnapshotJson, seenMissions, trophyStorageKey, trophyTotal, seenTrophies])
 
@@ -2897,6 +3207,24 @@ if (!activeUser) {
     isDead: false
   }
 }
+
+    // TROPHY_QA_START: 정식 배포 전 제거
+    if (
+      process.env.NEXT_PUBLIC_TROPHY_QA === '1' &&
+      Capacitor.isNativePlatform() &&
+      ['ac3e7934-2f87-47e0-8df2-c9d7634ab115'].includes(user.id)
+    ) {
+      await saveOnce(supabase, user.id, 'lives', { lives: 2 })
+
+      activeUser = {
+        ...activeUser,
+        lives: 2,
+        isDead: false
+      }
+
+      console.log('[TROPHY QA] Lives reset to 2')
+    }
+    // TROPHY_QA_END
 
     // 선택된 프로필 적용
     setUsers([activeUser])
@@ -4194,6 +4522,10 @@ useEffect(() => {
 
       // DB에 생명 저장
       await saveOnce(supabase, authUser.id, 'revive', {})
+      setTrophyWallet(prev => prev.userId === authUser.id && prev.data
+        ? { ...prev, data: { ...prev.data, lives: 10, max_lives: 10 } }
+        : prev)
+      setTrophyRetry(v => v + 1)
 
       // 현재 사용자 상태 복원
       setUsers(prev => prev.map(u =>
@@ -4250,6 +4582,10 @@ useEffect(() => {
     try {
       // DB 점수 초기화 및 생명 회복
       await saveOnce(supabase, authUser.id, 'restart', {})
+      setTrophyWallet(prev => prev.userId === authUser.id && prev.data
+        ? { ...prev, data: { ...prev.data, lives: 20, max_lives: 20 } }
+        : prev)
+      setTrophyRetry(v => v + 1)
 
       // 사용자 상태 초기화
       setUsers(prev => prev.map(u =>
@@ -4488,14 +4824,23 @@ async function showRewardedLifeAd() {
 async function handleShowAnswers() {
   if (!Capacitor.isNativePlatform()) { requireMobileApp(); return }
   const hiddenMovies = results.filter(r => r.correct !== true && r.id != null && !showAnswers.includes(r.id))
-  if (!hiddenMovies.length || isAdShowingRef.current) return
+  if (!hiddenMovies.length || isAdShowingRef.current ||
+      answerRevealLock.current || networkFailed()) return
+
+  answerRevealLock.current = true
+
   try {
-    const success = await showRewardedAd()
-    if (!success) return
+    if (instantAnswerRemaining() <= 0) {
+      showAppToast("트로피 획득 후 '오답 바로 보기'를 이용하세요.")
+      return
+    }
+
     setShowAnswers(prev => [...new Set([...prev, ...hiddenMovies.map(r => r.id)])])
     await Promise.all([...new Map(hiddenMovies.map(r => [r.id, r])).values()].map(saveCollection))
   } catch (e) {
-    showAppToast('광고를 불러오지 못했습니다')
+    showAppToast('정답을 공개하지 못했습니다')
+  } finally {
+    answerRevealLock.current = false
   }
 }
 
@@ -5893,34 +6238,29 @@ useEffect(() => {
       const isPerfect =
         currentRound.length === 5 &&
         currentRound.every(r => r.correct)
-      if (isPerfect) {
+      if (isPerfect && instantAnswerRemaining() === 0) {
         const user = users.find(u => u.charId === selChar)
         const prevLives = user?.lives ?? 20
-        // 🔥 20 미만일 때만 예약
-        if (prevLives < 20) {
+        const maxLives = Number(walletData?.max_lives) === 10 ? 10 : 20
+
+        if (prevLives < maxLives) {
+          const nextLivesForDb = Math.min(prevLives + 1, maxLives)
+
           setPendingLifeDelta(1)
-        }
-        setUsers(prev => {
-          const updated = prev.map(u => {
-            if (u.charId === selChar) {
-              return {
-                ...u,
-                lives: Math.min((u.lives ?? 20) + 1, 20)
-              }
-            }
-            return u
+
+          setUsers(prev => {
+            const updated = prev.map(u =>
+              u.charId === selChar
+                ? { ...u, lives: nextLivesForDb }
+                : u
+            )
+            if (!authUser) saveUsers(updated)
+            return updated
           })
-          if (!authUser) {
-            saveUsers(updated)
+
+          if (authUser) {
+            await saveCharacterLivesToDb(nextLivesForDb)
           }
-          return updated
-        })
-        const nextLivesForDb = Math.min(
-          (prevLives ?? 20) + 1,
-          20
-        )
-        if (authUser) {
-          await saveCharacterLivesToDb(nextLivesForDb)
         }
       }
       if (!reviewRoundCounted.current && pool.length === 5 && currentRound.length === 5) {
@@ -6583,7 +6923,7 @@ useEffect(() => {
           onOpenRanking={() => openRanking('grade')}
           onOpenTrophy={() => setShowTrophy(true)}
           hasNewTrophy={hasNewTrophy}
-          earnedTrophyCount={trophyReady ? trophyData.total : null}
+          earnedTrophyCount={walletData?.available_trophies ?? null}
           unlockedModes={trophyReady ? trophyData.unlocked : []}
           trophyReady={trophyReady}
           retryTrophies={() => setTrophyRetry(v => v + 1)}
@@ -6813,6 +7153,8 @@ useEffect(() => {
 
           visibleResults={visibleResults}
           handleShowAnswers={handleShowAnswers}
+          instantAnswerActive={instantAnswerActive}
+          instantAnswerLabel={instantAnswerLabel}
 
 
           CHARS={CHARS}
@@ -6900,7 +7242,18 @@ useEffect(() => {
       {sharedCollection && rankingOrigin && <div style={{position:'fixed',inset:0,zIndex:101,background:'#242628',display:'flex',justifyContent:'center'}}><div style={{width:'100%',maxWidth:480}}><Collection networkBlocked={networkBlocked} onLoadFailure={handleCollectionFailure} key={sharedCollection.user_id} authUser={authUser} supabase={supabase} collectionTargetUserId={sharedCollection.user_id} collectionOwnerName={sharedCollection.nickname} onClose={() => setSharedCollection(null)} setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped} setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders} setWatchProviders={setWatchProviders}/></div></div>}
 
       {showTrophy && screen === 'grade' && authUser && (
-        <TrophyScreen alertMissionIds={[...new Set([...pendingMissionIds, ...(visibleMissionAlerts.key === missionStorageKey ? visibleMissionAlerts.ids : [])])]} totalTrophies={trophyReady ? trophyData.total : 0} onClose={() => setShowTrophy(false)} rows={trophyReady ? trophyData.rows : []} status={trophyData.userId === authUser.id ? trophyData.status : 'loading'} onRetry={() => setTrophyRetry(v => v + 1)}
+        <TrophyScreen
+          onRedeem={redeemTrophy}
+          redeeming={trophyRedeeming}
+          newTrophyCount={newTrophyCount}
+          onAcquisitionComplete={confirmTrophyAcquisition}
+          selChar={selChar}
+          CharAvatar={CharAvatar}
+          wallet={walletData}
+          instantAnswerActive={instantAnswerActive}
+          instantAnswerLabel={instantAnswerLabel}
+          walletStatus={trophyWallet.userId === authUser.id ? trophyWallet.status : 'loading'}
+          alertMissionIds={[...new Set([...pendingMissionIds, ...(visibleMissionAlerts.key === missionStorageKey ? visibleMissionAlerts.ids : [])])]} totalTrophies={trophyData.userId === authUser.id ? trophyData.total : undefined} onClose={() => setShowTrophy(false)} rows={trophyData.userId === authUser.id ? trophyData.rows : []} status={trophyData.userId === authUser.id ? trophyData.status : 'loading'} onRetry={() => setTrophyRetry(v => v + 1)}
           supabase={supabase} authUser={authUser} showMovieCard={showMovieCard}
           setMovieCard={setMovieCard} setMovieCardFlipped={setMovieCardFlipped}
           setShowMovieCard={setShowMovieCard} fetchWatchProviders={fetchWatchProviders}

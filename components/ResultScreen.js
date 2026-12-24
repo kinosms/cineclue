@@ -2,7 +2,6 @@
 
 import {posterSrc} from '../library/posters'
 import PosterImage from './PosterImage'
-import { Capacitor } from '@capacitor/core'
 import { playSound} from '../library/audioManager'
 import { isAndroidApp } from '../utils/platform'
 import { getModeSkin } from './ModeSkins'
@@ -66,6 +65,8 @@ export default function ResultScreen(props) {
     showAppToast,
     showAnswers,
     handleShowAnswers,
+    instantAnswerActive,
+    instantAnswerLabel,
     getProfileStats,
     setWatchProviders
   } = props
@@ -165,6 +166,7 @@ const [revealStarted, setRevealStarted] = useState(false)
 const [revealFinished, setRevealFinished] = useState(false)
 const [missionRevealDone, setMissionRevealDone] = useState({})
 const [showResultButtons, setShowResultButtons] = useState(false)
+const [showAnswerInfo, setShowAnswerInfo] = useState(false)
 const [animatedScore, setAnimatedScore] = useState(null)
 const latestDisplayScore = useRef(displayScore)
 latestDisplayScore.current = displayScore
@@ -590,11 +592,12 @@ const sortedRanking = [...patchedRanking].sort(
           <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 20px 4px', flexShrink: 0, visibility: hasFail && (skipResultAnimation || showResultButtons) ? 'visible' : 'hidden' }}>
             <button
               type="button"
-              aria-label={Capacitor.isNativePlatform() ? "광고 보고 이번 라운드 모든 정답 보기" : "정답 보기"}
+              aria-label={instantAnswerActive ? '오답 바로 보기' : '정답 보기 안내'}
               onClick={async () => {
                 playSound('click')
+                if (!instantAnswerActive) { setShowAnswerInfo(true); return }
                 try { await handleShowAnswers() }
-                catch (e) { showAppToast?.('광고를 불러오지 못했습니다') }
+                catch (e) { showAppToast?.('정답을 공개하지 못했습니다') }
               }}
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                 padding: '7px 12px', borderRadius: 20, border: '1.5px solid #E8B95D',
@@ -604,12 +607,33 @@ const sortedRanking = [...patchedRanking].sort(
                 boxShadow: '0 3px 6px rgba(0,0,0,.3)',
                 whiteSpace: 'nowrap'
                 }}>
-              정답 보기
-              {Capacitor.isNativePlatform() && <span style={{ background: '#FFD15C', color: '#21170D', borderRadius: 4,
-                padding: '1px 5px', fontSize: '0.75rem', fontWeight: 900, lineHeight: 1 }}>AD</span>}
+              {instantAnswerActive
+                ? `오답 바로 보기 ${instantAnswerLabel}`
+                : '정답 보기'}
+              {!instantAnswerActive && <span aria-hidden="true" style={{
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                width: '1em', height: '1em', boxSizing: 'border-box',
+                border: '1px solid currentColor', borderRadius: '50%', flexShrink: 0,
+                marginLeft: -2, lineHeight: 1
+              }}><span style={{ fontSize: '0.65em', lineHeight: 1 }}>i</span></span>}
             </button>
           </div>
         )}
+
+        {showAnswerInfo && <div role="dialog" aria-modal="true" aria-label="정답 보기 안내" style={{
+          position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,.65)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24
+        }}>
+          <div style={{ width: '100%', maxWidth: 300, boxSizing: 'border-box', padding: 20,
+            borderRadius: 12, background: '#30251B', color: '#FFF8E9', border: '1px solid #E8B95D', textAlign: 'center' }}>
+            <div style={{ fontSize: '0.9rem', lineHeight: 1.7, wordBreak: 'keep-all' }}>
+              트로피 획득 후 '오답 바로 보기'를 이용하세요.
+            </div>
+            <button type="button" onClick={() => { playSound('click'); setShowAnswerInfo(false) }}
+              style={{ marginTop: 18, width: '100%', minHeight: 44, borderRadius: 7,
+                border: '1px solid #E8B95D', background: '#E8B95D', color: '#30251B', fontWeight: 800 }}>확인</button>
+          </div>
+        </div>}
 
         {/* 리스트 영역  */}
         <div style={{

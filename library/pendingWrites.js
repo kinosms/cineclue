@@ -55,7 +55,17 @@ async function send(supabase, id, row, sid) {
     const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),8000)
     controllers.set(id, controller)
     let result
-    try { result = await supabase.rpc('cineclue_save_once',args).abortSignal(controller.signal) }
+    try {
+      if (args.p_operation === 'trophy_redeem') {
+        result = await supabase.rpc('cineclue_redeem_trophy', {
+          p_request_id: args.p_request_id,
+          p_benefit_type: args.p_payload.benefit_type
+        }).abortSignal(controller.signal)
+      } else {
+        result = await supabase.rpc('cineclue_save_once', args)
+          .abortSignal(controller.signal)
+      }
+    }
     catch(error) { result = {error,status:0} }
     finally { clearTimeout(timer); controllers.delete(id) }
     assertActive(id)

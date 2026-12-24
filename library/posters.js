@@ -20,9 +20,9 @@ export async function enrichPosters(client, movies, idKey = 'id') {
   const ids = [...new Set(movies.map(m => m[idKey]).filter(Boolean))]
   if (!ids.length) return movies
   try {
-    const {data,error} = await client.from('movies').select('id,custom_poster_path').in('id', ids)
+    const {data,error} = await client.from('movies').select('id,custom_poster_path,country').in('id', ids)
     if (error) return movies
-    const paths = new Map((data || []).map(m => [String(m.id), m.custom_poster_path]))
-    return movies.map(m => paths.has(String(m[idKey])) ? {...m, custom_poster_path: paths.get(String(m[idKey]))} : m)
+    const paths = new Map((data || []).map(m => [String(m.id), {custom_poster_path: m.custom_poster_path, country: m.country}]))
+    return movies.map(m => paths.has(String(m[idKey])) ? {...m, ...paths.get(String(m[idKey]))} : m)
   } catch { return movies }
 }

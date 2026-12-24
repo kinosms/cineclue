@@ -42,7 +42,11 @@ function preload(movie, cache) {
 function Poster({movie, side, disabled, onClick, onImpact}) {
   return <button type="button" className={`cw-movie cw-${side}`} disabled={disabled} onClick={onClick} onAnimationEnd={e=>{if(e.target===e.currentTarget&&e.animationName==='cw-hard-slam')onImpact?.()}}>
     <div className="cw-poster"><PosterImage movie={movie} alt={`${movie.title} 포스터`} draggable={false}/></div>
-    <strong>{movie.title}</strong><small>{movie.year}</small>
+    <strong>{movie.title}</strong>
+    <small>{[
+      movie.year,
+      movie.country?.split(/[,，/·;|]+/)[0]?.trim()
+    ].filter(Boolean).join(' · ')}</small>
   </button>
 }
 export default function CineWorldCup(){

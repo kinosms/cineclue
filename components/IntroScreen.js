@@ -103,6 +103,10 @@ export default function IntroScreen({ onEnter, progress = 0, ready = false }) {
   </div>
 </div>
       </div>
+      <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+        <span style={{ fontSize: 11, color: '#666666' }}>Movie data from</span>
+        <img src="/tmdb.webp" alt="TMDB (The Movie Database)" style={{ width: 90, maxWidth: '30vw', height: 'auto', objectFit: 'contain', display: 'block' }} />
+      </div>
     </div>
   )
 }

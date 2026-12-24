@@ -568,6 +568,16 @@ export default function SettingsMenu(props) {
                     marginTop: 14,
                     paddingTop: 12
                   }}>
+                    <strong style={{ display: 'block', marginBottom: 6, color: '#33271b' }}>저작권 안내</strong>
+                    <div>
+                      모든 영화 포스터 및 이미지의 저작권은 각 제작사 및 배급사에 있으며, 권리자의 요청 시 즉시 삭제 조치합니다.
+                    </div>
+                    <div style={{ marginTop: 8 }}>
+                      저작권 관련 문의: cinecluegame@gmail.com
+                    </div>
+                  </div>
+
+                  <div style={{ borderTop: '1px solid #d8c9ae', marginTop: 14, paddingTop: 12 }}>
                     <div>
                       OTT 작품 바로가기 정보는 Movie of the Night의 Streaming Availability API를 기반으로 제공됩니다.
                     </div>

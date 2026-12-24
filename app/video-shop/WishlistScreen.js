@@ -172,38 +172,26 @@ function WishlistRow({ row, onRemove, onOttClick }) {
         </div>
       )}
 
-      {['failed', 'unknown', 'stale', 'waiting'].includes(row.ottStatus) && (
-        <div style={{fontSize:10, opacity:0.7, marginTop:8}}>
-          {ott.length
-            ? 'OTT 최신 정보 확인 지연'
-            : 'OTT 정보 확인 불가'}
-        </div>
-      )}
-
-      {ott.length > 0 && (
+      <div className="wl-ott-slot">
         <div className="wl-ott">
-          {ott.map(provider => (
-            <button
-              type="button"
-              className="wl-provider"
-              key={provider.provider}
-              onClick={() => onOttClick(provider, movie)}
-              aria-label={`${providerNames[provider.provider] || provider.provider} 앱 연결`}
-            >
-              {providerLogos[provider.provider] && (
-                <img
-                  src={providerLogos[provider.provider]}
-                  alt=""
-                />
-              )}
-              <span>
-                {providerNames[provider.provider]
-                  || provider.provider}
-              </span>
-            </button>
-          ))}
+          {providerOrder.map(name => {
+            const provider = ott.find(item => item.provider === name)
+            return (
+              <button
+                type="button"
+                className="wl-provider"
+                key={name}
+                disabled={!provider}
+                onClick={() => provider && onOttClick(provider, movie)}
+                aria-label={`${providerNames[name]} ${provider ? '앱 연결' : '시청 정보 없음'}`}
+              >
+                <img src={providerLogos[name]} alt="" />
+                <span>{providerNames[name]}</span>
+              </button>
+            )
+          })}
         </div>
-      )}
+      </div>
     </article>
   )
 }
@@ -214,7 +202,41 @@ export default function WishlistScreen({ onClose, initialData, onRefresh }) {
   const rows = initialData?.rows ?? []
   const total = initialData?.total ?? 0
   const [sort, setSort] = useState('recent')
-  const [selectedProviders, setSelectedProviders] = useState([])
+  const [selectedProviders, setSelectedProviders] = useState([...providerOrder])
+  const [providerPreferenceLoaded, setProviderPreferenceLoaded] = useState(false)
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('cineclue_wishlist_ott_filters')
+
+      if (saved !== null) {
+        const parsed = JSON.parse(saved)
+
+        if (Array.isArray(parsed)) {
+          setSelectedProviders(
+            providerOrder.filter(provider => parsed.includes(provider))
+          )
+        }
+      }
+    } catch {
+      // 저장된 설정이 잘못된 경우 기본값 유지
+    } finally {
+      setProviderPreferenceLoaded(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!providerPreferenceLoaded) return
+
+    try {
+      localStorage.setItem(
+        'cineclue_wishlist_ott_filters',
+        JSON.stringify(selectedProviders)
+      )
+    } catch {
+      // 저장 실패 시 현재 필터 상태 유지
+    }
+  }, [selectedProviders, providerPreferenceLoaded])
   const [visibleCount, setVisibleCount] = useState(30)
   const refreshing = rows.some(row =>
     row.ottStatus === 'waiting'
@@ -238,12 +260,13 @@ export default function WishlistScreen({ onClose, initialData, onRefresh }) {
 
 
 
-  const filteredRows = rows.filter(row =>
-    selectedProviders.length === 0 ||
+  const watchableRows = rows.filter(row =>
     (row.ott || []).some(provider =>
-      selectedProviders.includes(provider.provider)
+      (selectedProviders.length ? selectedProviders : providerOrder)
+        .includes(provider.provider)
     )
   )
+  const filteredRows = selectedProviders.length === 0 ? rows : watchableRows
 
   const sortedRows = [...filteredRows].sort((a, b) => {
     if (sort === 'name') {
@@ -308,8 +331,6 @@ export default function WishlistScreen({ onClose, initialData, onRefresh }) {
 
         <p>
           찜한 영화와 시청 가능한 OTT 정보를 제공합니다.
-          <br />
-          OTT 아이콘을 누르면 해당 앱으로 이동합니다.
         </p>
 
         <div className="wl-toolbar">
@@ -358,27 +379,17 @@ export default function WishlistScreen({ onClose, initialData, onRefresh }) {
           </div>
         </div>
 
-        {selectedProviders.length > 0 && (
-          <div className="wl-filter-result">
-            검색 결과 {sortedRows.length}편
-          </div>
-        )}
-
-        {refreshing && (
-          <div className="wl-refresh-note">
-            나머지 영화의 OTT 정보 확인 중...
-          </div>
-        )}
-
-        {refreshError && !refreshing && (
-          <div className="wl-refresh-note">
-            일부 OTT 정보 확인 지연
-            <button
-              type="button"
-              onClick={onRefresh}
-            >다시 확인</button>
-          </div>
-        )}
+        <div className="wl-refresh-note wl-refresh-slot">
+          <span role="status">
+            {refreshing
+              ? '최신 OTT 정보 조회 중...'
+              : refreshError ? 'OTT 정보 확인 지연' : `시청 가능 ${watchableRows.length}편`}
+          </span>
+          {refreshError && !refreshing && (
+            <button type="button" onClick={onRefresh}>다시 확인</button>
+          )}
+        </div>
+        <div className="wl-watch-guide">아이콘을 선택하여 영화를 감상하세요.</div>
       </header>
 
       <section className="wl-list">
