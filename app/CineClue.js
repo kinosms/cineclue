@@ -2033,7 +2033,14 @@ function restoreAppSnapshot(options = {}) {
     loadTrophies()
     return () => { active = false; clearTimeout(timer); controller.abort() }
   }, [authUser?.id, screen, posterCount, showTrophy, trophyRetry, networkBlocked])
+  const unlockReady = trophyData.userId === authUser?.id && Array.isArray(trophyData.unlocked)
   const trophyReady = trophyData.userId === authUser?.id && trophyData.status === 'ready'
+  const unlockPending = Capacitor.isNativePlatform() && !!authUser?.id && !unlockReady
+  useEffect(() => {
+    if (!unlockPending || networkBlocked || !['intro','grade'].includes(screen) || trophyData.status !== 'error') return
+    const timer = setTimeout(() => setTrophyRetry(v => v + 1), 3000)
+    return () => clearTimeout(timer)
+  }, [unlockPending, networkBlocked, screen, trophyData.status])
   useEffect(() => {
     if (!Capacitor.isNativePlatform() ||
         !authUser?.id || !showTrophy ||
@@ -2831,8 +2838,8 @@ function confirmLevelTitle() {
   const [questionReady, setQuestionReady] = useState(false)
   const analyticsRound = useRef(null)
   useEffect(() => {
-    if (authUser?.id) trackEvent('app_visit', {userId: authUser.id})
-  }, [authUser?.id])
+    if (authUser?.id) trackEvent('app_visit', {userId: authUser.id, forceVisit: true})
+  }, [authUser?.id, resumeTick])
   useEffect(() => {
     const r = analyticsRound.current
     if (!r || r.userId !== authUser?.id) return
@@ -3876,7 +3883,7 @@ useEffect(() => {
   }, [screen, authChecked, isRestoring, hasNetworkError, introReady, sessionBlocked, authConnectionLost, nativeRecord.handoffRecovering, nativeRecord.busy])
 
   function enterCharacterScreen() {
-    if (!introReady || isEnteringRef.current || nativeRecord.isBusy()) return
+    if (!introReady || unlockPending || isEnteringRef.current || nativeRecord.isBusy()) return
     setScreen('grade')
   }
 
@@ -6759,7 +6766,7 @@ useEffect(() => {
           authUser={authUser}
           authChecked={authChecked}
           progress={introProgress}
-          ready={introReady}
+          ready={introReady && !unlockPending}
           onStart={enterCharacterScreen}
           onLogin={() => {
 
@@ -6897,6 +6904,7 @@ useEffect(() => {
         !isLoadingCastingQuiz && (
 
         <ModeScreen
+          resumeTick={resumeTick}
           nativeRecord={nativeRecord}
           onRequireApp={requireMobileApp}
           onOpenVideoShop={() => irisSwitch(() => setScreen('videoShop'))}
@@ -6924,7 +6932,8 @@ useEffect(() => {
           onOpenTrophy={() => setShowTrophy(true)}
           hasNewTrophy={hasNewTrophy}
           earnedTrophyCount={walletData?.available_trophies ?? null}
-          unlockedModes={trophyReady ? trophyData.unlocked : []}
+          unlockedModes={unlockReady ? trophyData.unlocked : []}
+          unlockReady={unlockReady}
           trophyReady={trophyReady}
           retryTrophies={() => setTrophyRetry(v => v + 1)}
 

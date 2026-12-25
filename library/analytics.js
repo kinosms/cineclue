@@ -1,4 +1,14 @@
 import { supabase } from './supabase'
+import { Capacitor } from '@capacitor/core'
+import { App } from '@capacitor/app'
+
+let metadataPromise
+async function metadata() {
+  const platform = Capacitor.getPlatform()
+  if (!Capacitor.isNativePlatform()) return {p_platform: 'web'}
+  if (!metadataPromise) metadataPromise = App.getInfo().then(info => ({p_platform: platform, p_app_version: info.version, p_build_number: info.build})).catch(() => { metadataPromise = null; return {p_platform: platform} })
+  return metadataPromise
+}
 
 let queue = Promise.resolve()
 let sessionId, visitor, visitorDay
@@ -15,12 +25,14 @@ export function trackEvent(name, fields = {}) {
       if (!user || (fields.userId && fields.userId !== user)) return
       const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
       const send = async (event, eventId, extra = {}) => {
-        const { error } = await supabase.rpc('cineclue_track_event', {
-          p_id: eventId, p_event_name: event, p_session_id: session, ...extra
+        const meta = await metadata()
+        const { data: accepted, error } = await supabase.rpc('cineclue_track_event_v2', {
+          p_id: eventId, p_event_name: event, p_session_id: session, ...extra, ...meta
         }).abortSignal(AbortSignal.timeout(8000))
         if (error) throw error
+        if (accepted !== true) throw new Error('Telemetry rejected')
       }
-      if (visitor !== user || visitorDay !== day) {
+      if (fields.forceVisit || visitor !== user || visitorDay !== day) {
         await send('app_visit', analyticsId())
         visitor = user; visitorDay = day
       }

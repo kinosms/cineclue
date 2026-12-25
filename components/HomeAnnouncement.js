@@ -6,8 +6,26 @@ import {
   markRecommendationRead
 } from '../library/homeRecommendation'
 
-// 앱 실행 세션 동안 유지. 홈 화면 재진입 시 초기화하지 않음.
-let sessionPopupShown = false
+// 한국 시간 기준 계정별 하루 1회. 앱 재실행 후에도 유지.
+const shownDays = new Map()
+function popupDay() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+function popupStorageKey(userId) {
+  return `cineclue:home-popup-day:v1:${userId}`
+}
+function popupShownToday(userId) {
+  const day = popupDay()
+  if (shownDays.get(userId) === day) return true
+  try { return localStorage.getItem(popupStorageKey(userId)) === day }
+  catch { return false }
+}
+function markPopupShown(userId) {
+  const day = popupDay()
+  shownDays.set(userId, day)
+  try { localStorage.setItem(popupStorageKey(userId), day) }
+  catch (error) { console.warn('[HomeAnnouncement] 일일 노출 이력 저장 실패', error) }
+}
 
 // Same ranking order as RankingScreen; use the full shared ranking RPC.
 async function rankDropBatch(client, userId, cancelled) {
@@ -62,11 +80,11 @@ async function rankDropBatch(client, userId, cancelled) {
 }
 
 // Fetch only notices permitted by Supabase RLS for the current account.
-export function useHomeAnnouncement(active, userId, client) {
+export function useHomeAnnouncement(active, userId, client, resumeTick = 0) {
   const [notice, setNotice] = useState(null)
 
   useEffect(() => {
-    if (!active || !userId || !client || sessionPopupShown) return
+    if (!active || !userId || !client || notice?.userId === userId || popupShownToday(userId)) return
 
     let cancelled = false
 
@@ -77,7 +95,7 @@ export function useHomeAnnouncement(active, userId, client) {
 
         if (sessionError ||
             sessionData?.session?.user?.id !== userId ||
-            cancelled || sessionPopupShown) return
+            cancelled || popupShownToday(userId)) return
 
         const { data, error } = await client
           .from('home_announcements')
@@ -174,9 +192,9 @@ export function useHomeAnnouncement(active, userId, client) {
           }
         }
 
-        if (cancelled || sessionPopupShown || !selected) return
+        if (cancelled || popupShownToday(userId) || !selected) return
 
-        sessionPopupShown = true
+        markPopupShown(userId)
         setNotice(selected)
 
         if (selected.kind === 'recommendation') {
@@ -200,7 +218,7 @@ export function useHomeAnnouncement(active, userId, client) {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [active, userId, client])
+  }, [active, userId, client, resumeTick, notice])
 
   if (!active || !notice || notice.userId !== userId) return null
 
@@ -243,25 +261,28 @@ export default function HomeAnnouncement({ pages, onClose }) {
   const timer = useRef(null)
   const locked = useRef(false)
   const closeButton = useRef(null)
+  const bubbleButton = useRef(null)
   const next = index < pages.length - 1
   function close() {
-    if (locked.current) return
+    if (locked.current || next) return
     locked.current = true
     setClosing(true)
     timer.current = setTimeout(onClose, 240)
   }
   useEffect(() => {
     const previous = document.activeElement
-    closeButton.current?.focus({ preventScroll: true })
     return () => { clearTimeout(timer.current); previous?.focus?.({ preventScroll: true }) }
   }, [])
+  useEffect(() => {
+    (next ? bubbleButton.current : closeButton.current)?.focus({ preventScroll: true })
+  }, [next])
   if (!pages.length) return null
-  return <div className={`ha-overlay${closing ? ' ha-closing' : ''}`} role="dialog" aria-modal="true" aria-label="영맨의 안내" onClick={e => { e.stopPropagation() }} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation() } if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === closeButton.current ? e.currentTarget.querySelector('.ha-bubble') : closeButton.current)?.focus() } }}>
+  return <div className={`ha-overlay${closing ? ' ha-closing' : ''}`} role="dialog" aria-modal="true" aria-label="영맨의 안내" onClick={e => { e.stopPropagation() }} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation() } if (e.key === 'Tab') { e.preventDefault(); (next || document.activeElement === closeButton.current ? bubbleButton.current : closeButton.current)?.focus() } }}>
     <div className="ha-stage">
       <img className="ha-character" src="/announcement/character_peek.webp" alt="" draggable={false} />
       <div className="ha-message">
-        <button ref={closeButton} type="button" className="ha-close" onClick={e => { e.stopPropagation(); close() }}>닫기</button>
-        <button type="button" className="ha-bubble" onClick={e => { e.stopPropagation(); if (locked.current) return; if (next) setIndex(i => Math.min(i + 1, pages.length - 1)) }}>
+        {!next && <button ref={closeButton} type="button" className="ha-close" onClick={e => { e.stopPropagation(); close() }}>닫기</button>}
+        <button ref={bubbleButton} type="button" className="ha-bubble" onClick={e => { e.stopPropagation(); if (locked.current) return; if (next) setIndex(i => Math.min(i + 1, pages.length - 1)) }}>
           <span aria-live="polite">{pages[index]}</span>{next && <small aria-label="다음 메시지">▼</small>}
         </button>
       </div>

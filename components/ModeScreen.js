@@ -51,11 +51,11 @@ export default function ModeScreen(props) {
     hasNewLevelTitle,
     onOpenRanking,
     onOpenTrophy,
-    earnedTrophyCount, hasNewTrophy, unlockedModes = [], trophyReady, retryTrophies,
+    earnedTrophyCount, hasNewTrophy, unlockedModes = [], trophyReady, unlockReady, retryTrophies,
     onOpenVideoShop, onOpenDeveloper, movieSearchClient, movieSearchNormalize, onSearchMovie
   } = props
 
-  const announcement = useHomeAnnouncement(screen === 'grade' && !appLaunchBlocked && !showSettings && !settingsPage && !loading && Boolean(currentUser), authUser?.id, movieSearchClient)
+  const announcement = useHomeAnnouncement(screen === 'grade' && !appLaunchBlocked && !showSettings && !settingsPage && !loading && Boolean(currentUser), authUser?.id, movieSearchClient, props.resumeTick)
   const router = useRouter()
   useEffect(() => { if (screen === 'grade') irisReveal() }, [screen])
   const startingRef = useRef(false)
@@ -180,7 +180,8 @@ const menuBadgeStyle = {
 }
 
 const webOnly = !Capacitor.isNativePlatform()
-const worldcupLocked = webOnly || !authUser || !trophyReady || !unlockedModes.includes('worldcup')
+const unlockPending = !webOnly && !!authUser && !unlockReady
+const worldcupLocked = webOnly || !authUser || !unlockReady || !unlockedModes.includes('worldcup')
 const attendanceDays = key => ['horror','hk','sf'].includes(key) ? 3 : ['action','romance','comedy'].includes(key) ? 5 : 0
 const attendanceLocked = key => (webOnly && APP_ONLY_MODES.includes(key)) || attendanceDays(key) > 0 && !unlockedModes.includes(key)
 async function handleModeStart(m) {
@@ -196,9 +197,10 @@ async function handleModeStart(m) {
 
   }
 
+  if (attendanceDays(m.key) > 0 && unlockPending) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다.'); return }
   if (attendanceLocked(m.key)) {
     if (!authUser) showAppToast('로그인 후 이용 가능합니다')
-    else if (!trophyReady) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다. 다시 시도해 주세요.') }
+    else if (!unlockReady) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다. 다시 시도해 주세요.') }
     else showAppToast('출석 미션을 달성하세요.')
     return
   }
@@ -544,13 +546,13 @@ async function handleModeStart(m) {
     playSound('click')
     if (webOnly) { onRequireApp?.(); return }
     if (!authUser) { showAppToast('로그인 후 이용 가능합니다'); return }
-    if (!trophyReady) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다. 다시 시도해 주세요.'); return }
+    if (!unlockReady) { retryTrophies?.(); showAppToast('미션 정보를 확인 중입니다. 다시 시도해 주세요.'); return }
     if (worldcupLocked) { showAppToast('영화 포스터 50장을 수집하면 씨네월드컵이 열립니다.'); return }
     document.activeElement?.blur()
     irisNavigate(router, '/cine-worldcup')
   }} style={{width: '100%', minWidth: 0, aspectRatio: '3.7 / 1', padding: 0, border: 0, background: 'transparent', cursor: 'pointer', display: 'block', position: 'relative'}}>
-    <img src="/cine-worldcup/cineworldcup_banner.webp" alt="씨네월드컵" style={{display: 'block', width: '100%', height: '100%', objectFit: 'contain', filter: worldcupLocked ? 'grayscale(1) brightness(.38)' : 'none'}} />
-    {worldcupLocked && <span aria-hidden="true" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,pointerEvents:'none'}}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" style={{opacity:0.6,filter:'drop-shadow(0 1px 2px #000)'}}><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span>}
+    <img src="/cine-worldcup/cineworldcup_banner.webp" alt="씨네월드컵" style={{display: 'block', width: '100%', height: '100%', objectFit: 'contain', visibility: unlockPending ? 'hidden' : 'inherit', filter: worldcupLocked ? 'grayscale(1) brightness(.38)' : 'none'}} />
+    {worldcupLocked && !unlockPending && <span aria-hidden="true" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,pointerEvents:'none'}}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" style={{opacity:0.6,filter:'drop-shadow(0 1px 2px #000)'}}><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span>}
   </button>
 </div>
           {/* 게임모드 스크롤 영역 */}
@@ -574,6 +576,7 @@ async function handleModeStart(m) {
             }}>
 
               {[...THEME_MODES, ...ERA_MODES].map(m => {
+                const pending = unlockPending && attendanceDays(m.key) > 0
                 const locked = isGuestLocked(m) || attendanceLocked(m.key)
                 const stats = modeStats[m.key]
 
@@ -581,7 +584,7 @@ async function handleModeStart(m) {
                   <button
                     key={m.key}
                     aria-label={m.label || m.key}
-                    disabled={loading}
+                    disabled={loading || pending}
                     onClick={() => handleModeStart(m)}
                     style={{
 
@@ -618,6 +621,7 @@ async function handleModeStart(m) {
                         width: '100%',
                         height: '100%',
                         objectFit: 'contain',
+                        visibility: pending ? 'hidden' : 'inherit',
                         filter: locked ? 'grayscale(1) brightness(.38)' : 'none',
                         display: 'block'
                       }}
@@ -627,7 +631,7 @@ async function handleModeStart(m) {
                       active={screen === 'grade' && !locked}
                   />
 
-                  {locked && <span aria-hidden="true" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,pointerEvents:'none'}}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" style={{opacity:0.6,filter:'drop-shadow(0 1px 2px #000)'}}><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span>}
+                  {locked && !pending && <span aria-hidden="true" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,pointerEvents:'none'}}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" style={{opacity:0.6,filter:'drop-shadow(0 1px 2px #000)'}}><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span>}
                   {/* 모드별 플레이 통계 */}
                   {!locked && stats?.playedMovies > 0 && (
                       <div style={{
