@@ -102,6 +102,143 @@ export default function CineWorldCup(){
   </section></main></div>
 }
 
+const TASTE_TITLES = [
+  '영화 팬들의 대변인',
+  '명작의 동반자',
+  '취향의 공감자',
+  '영화 이야기꾼',
+  '대중 명작 애호가',
+  '믿고 보는 영화 친구',
+  '명작 속 탐험가',
+  '열린 취향의 시네필',
+  '취향의 조율자',
+  '균형의 시네필',
+  '개성 있는 영화 팬',
+  '감각적인 선택가',
+  '뜻밖의 발견자',
+  '마음으로 보는 시네필',
+  '숨은 매력 발굴가',
+  '나만의 영화 큐레이터',
+  '영화 보물 사냥꾼',
+  '비밀의 영화 수집가',
+  '미지의 영화 여행자',
+  '독보적인 시네필'
+]
+
+const tasteBand=value=>
+  19-Math.min(19,Math.max(0,Math.floor(value/5)))
+
+const TASTE_MESSAGES = [
+  '영화 팬들의 마음을 그대로 읽으셨군요!',
+  '모두가 사랑하는 영화에는 역시 이유가 있죠.',
+  '영화 팬들과 놀라울 만큼 취향이 통하시네요.',
+  '많은 사람과 영화 이야기가 잘 통하겠어요.',
+  '영화 팬들이 사랑하는 작품을 제대로 즐기시는군요.',
+  '함께 영화를 고르면 실패할 일이 별로 없겠어요.',
+  '대중적인 명작 속에서 자신만의 취향을 찾으셨네요.',
+  '익숙한 명작도, 새로운 발견도 좋아하시는군요.',
+  '공감과 개성 사이에서 멋진 선택을 하셨어요.',
+  '모두의 명작과 나만의 명작을 고루 즐기시네요.',
+  '익숙한 영화들 사이로 당신만의 취향이 보이네요.',
+  '남들의 추천보다 자신의 감각을 조금 더 믿으시는군요.',
+  '당신의 영화 목록에는 뜻밖의 발견이 숨어 있네요.',
+  '유명한 영화보다 마음에 남는 영화를 고르시는군요.',
+  '남들이 지나친 영화의 매력을 발견하는 분이군요.',
+  '당신만의 영화 세계가 꽤 뚜렷하네요.',
+  '비디오 가게 구석에서도 보물을 찾아낼 분이군요.',
+  '당신의 영화 추천 목록이 무척 궁금해지네요.',
+  '남들과는 전혀 다른 영화 여행을 즐기시는군요.',
+  '주인장도 감탄할 만큼 독보적인 영화 취향이네요!'
+]
+
+function TasteResult({sessionId,ceremony,summary}){
+  const [taste,setTaste]=useState(null)
+  const [failed,setFailed]=useState(false)
+  const [retry,setRetry]=useState(0)
+  const [ready,setReady]=useState(false)
+
+  useEffect(()=>{
+    let cancelled=false
+    setTaste(null);setFailed(false)
+    async function load(){
+      try{
+        const {data,error}=await supabase.rpc(
+          'cineclue_worldcup_taste',
+          {p_session_id:sessionId}
+        )
+        if(error)throw error
+        if(!Number.isInteger(data?.taste_index)
+          ||data.taste_index<0||data.taste_index>100
+          ||data.popular_movie_id==null
+          ||data.unique_movie_id==null
+          ||data.popular_movie_id===data.unique_movie_id)
+          throw new Error('Invalid taste result')
+        if(!cancelled)setTaste(data)
+      }catch{
+        if(!cancelled)setFailed(true)
+      }
+    }
+    load()
+    return()=>{cancelled=true}
+  },[sessionId,retry])
+
+  useEffect(()=>{
+    setReady(false)
+    if(!taste)return
+    const reduced=window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+    const timer=setTimeout(
+      ()=>setReady(true),
+      ceremony&&!reduced?5700:100
+    )
+    return()=>clearTimeout(timer)
+  },[taste,ceremony])
+
+  useEffect(()=>{
+    const stage=document.querySelector('.cw-personal-result-shell .cw-result-stage')
+    if(!stage)return
+    const popular=stage.querySelector('.cw-rank[data-movie-id="'+taste?.popular_movie_id+'"]')
+    const unique=stage.querySelector('.cw-rank[data-movie-id="'+taste?.unique_movie_id+'"]')
+    if(ready&&taste){
+      popular?.classList.add('cw-popular-pick')
+      unique?.classList.add('cw-unique-pick')
+    }
+    return()=>{
+      popular?.classList.remove('cw-popular-pick')
+      unique?.classList.remove('cw-unique-pick')
+    }
+  },[ready,taste])
+
+  const message=taste
+    ?TASTE_MESSAGES[19-Math.min(19,Math.floor(taste.taste_index/5))]
+    :''
+
+  return <>
+    <section className="cw-taste-slot cw-taste-header">
+      {!ready?<div className="cw-taste-intro">
+        <h1 className="cw-brand">씨네월드컵</h1>
+        <p className="cw-topic">{summary}</p>
+        {failed&&<button type="button" className="cw-taste-retry"
+          onClick={()=>setRetry(x=>x+1)}>
+          취향 분석 다시 시도
+        </button>}
+      </div>:<div className="cw-taste-reveal">
+        <h2 className="cw-taste-question">
+          당신의 영화 취향은?
+        </h2>
+        <strong className="cw-taste-title">
+          {TASTE_TITLES[tasteBand(taste.taste_index)]}
+        </strong>
+        <p className="cw-taste-message cw-taste-ready">
+          {message}
+        </p>
+      </div>}
+    </section>
+
+  </>
+}
+
 function WorldCupGame({recommendation=null}){
   const [directEntry,setDirectEntry]=useState(recommendation)
   const [trial,setTrial]=useState(false)
@@ -173,7 +310,7 @@ function WorldCupGame({recommendation=null}){
     setRanking(null)
     async function fetchRanking(){
       try{
-        const {data,error}=await supabase.rpc('cineclue_worldcup_ranking',{p_genre:genre,p_period:period})
+        const {data,error}=await supabase.rpc('cineclue_worldcup_ranking_v2',{p_genre:genre,p_period:period})
         if(error)throw error
         if(!cancelled&&data?.genre===genre&&data?.period===period&&Array.isArray(data.movies))setRanking(data)
       }catch{if(!cancelled)setRanking(null)}
@@ -341,20 +478,30 @@ function WorldCupGame({recommendation=null}){
     if(!inactive.current&&!exiting.current)playBgm(gameAudio.current,0.25)
   },[game,spinning,aggregate,saveError])
   function reset(){gameAudio.current='worldcupIntro';stopBgm();stopWorldcupSfx();playSound('click');if(!inactive.current&&!exiting.current)playBgm(gameAudio.current,0.25);phaseRef.current='waiting';pausedAt.current=null;run.current++;clearTimeout(transition.current);lock.current=true;busy.current=false;lastRound.current=null;deadline.current=0;setGame(null);setLoading(false);setError('');setPhase('waiting');setRemaining(5000);setAttempt(0);setAggregate(null);setSpinning(false);setCeremony(false);setSaveAttempt(0);setSaveError('');cache.current.clear()}
-  return <div className="cw-shop-frame"><main className={`cw-shell ${!game?(rankingOpen?'cw-result-shell cw-ranking-shell':'cw-selection-shell'):''} ${game?.champion?'cw-result-shell':''} ${game&&!game.champion?`cw-game-shell ${game.round===5?'cw-final-shell':''}`:''}`}><section className={`cw-stage ${!game&&rankingOpen?`cw-result-stage cw-ranking-stage ${scoreHelp?'cw-help-open':''}`:game && !game.champion ? 'cw-playing cw-state-'+phase.replace('-auto','-win') : game?.champion?`cw-result-stage ${(spinning||(!aggregate&&!saveError))?'cw-spinning-stage':''} ${ceremony?'cw-ceremony':''}`:''}`}>
+  return <div className="cw-shop-frame"><main className={`cw-shell ${!game?(rankingOpen?'cw-result-shell cw-ranking-shell':'cw-selection-shell'):''} ${game?.champion?'cw-result-shell'+(!spinning&&(aggregate||saveError)?' cw-personal-result-shell':''):''} ${game&&!game.champion?`cw-game-shell ${game.round===5?'cw-final-shell':''}`:''}`}><section className={`cw-stage ${!game&&rankingOpen?`cw-result-stage cw-ranking-stage ${scoreHelp?'cw-help-open':''}`:game && !game.champion ? 'cw-playing cw-state-'+phase.replace('-auto','-win') : game?.champion?`cw-result-stage ${(spinning||(!aggregate&&!saveError))?'cw-spinning-stage':''} ${ceremony?'cw-ceremony':''}`:''}`}>
     {game?<>
       {game.champion?<>
-        {!spinning && (aggregate || saveError) && (
 
-  <a className="cw-back cw-close" href="/" onClick={exit} aria-label="닫기">×</a>
-
-)}
         {(spinning||(!aggregate&&!saveError))?<div className="cw-spinner" role="status" aria-label="결과 집계 중"><div className="cw-spinner-wall">{Array.from({length:4},(_,row)=><div className="cw-spinner-lane" key={row} style={{"--lane":row}}>{game.original.filter((_,i)=>i%4===row).map(m=><PosterImage key={m.movie_id} movie={m} alt=""/>)}</div>)}</div></div>:<>
-        <header className="cw-result-header"><h1 className="cw-brand">씨네월드컵</h1><p className="cw-topic">{summary}</p></header>
-        <div className="cw-results">{[[1,0,2],[3,4,5],[6,7,8,9]].map((row,i)=><div className={`cw-result-row ${i===0?'cw-podium':i===1?'cw-row-2':'cw-row-3'}`} key={i}>{row.map(n=>{const m=game.ranks[n];return m&&<article key={m.movie_id} className={`cw-rank cw-rank-${n+1}`} onAnimationEnd={e=>{if(n===0&&e.target===e.currentTarget&&e.animationName==='cw-champion-impact'&&!inactive.current&&!exiting.current)playSound('winnerReveal',0.65)}}><b>{n+1}위</b><div className="cw-result-poster"><PosterImage movie={m} alt={m.title}/></div><small>{m.title}</small></article>})}</div>)}</div>
+
+        <div className="cw-personal-toolbar">
+          <button type="button"
+            className="cw-personal-exit"
+            disabled={loading}
+            onClick={trial?e=>exit(e):reset}>
+            나가기
+          </button>
+        </div>
+        {!aggregate&&<header className="cw-result-header"><h1 className="cw-brand">씨네월드컵</h1><p className="cw-topic">{summary}</p></header>}
+        {aggregate&&<TasteResult key={game.sessionId}
+          sessionId={game.sessionId} ceremony={ceremony} summary={summary}/>}
+        <div className="cw-results">{[[1,0,2],[3,4,5],[6,7,8,9]].map((row,i)=><div className={`cw-result-row ${i===0?'cw-podium':i===1?'cw-row-2':'cw-row-3'}`} key={i}>{row.map(n=>{const m=game.ranks[n];return m&&<article key={m.movie_id} data-movie-id={m.movie_id} className={`cw-rank cw-rank-${n+1}`} onAnimationEnd={e=>{if(n===0&&e.target===e.currentTarget&&e.animationName==='cw-champion-impact'&&!inactive.current&&!exiting.current)playSound('winnerReveal',0.65)}}><b className="cw-taste-rank-line">
+          <span className="cw-original-rank">{n+1}위</span>
+          <span className="cw-choice-label" aria-hidden="true"/>
+        </b><div className="cw-result-poster"><PosterImage movie={m} alt={m.title}/></div><small>{m.title}</small></article>})}</div>)}</div>
         {saveError&&<><p className="cw-error">{saveError}</p><button className="cw-start" onClick={()=>setSaveAttempt(x=>x+1)}>저장 다시 시도</button></>}
         {error&&<p className="cw-error">{error}</p>}
-        {!trial&&<div className="cw-result-actions"><button className="cw-start" disabled={loading||!aggregate} onClick={start}>다시 시작</button><button className="cw-start" disabled={loading} onClick={reset}>선택 화면</button></div>}</>}
+</>}
       </>:<>
       <button type="button" className="cw-back cw-back-button" onClick={trial?e=>exit(e):reset}>{trial?'나가기':'선택 화면으로'}</button>
       <header className="cw-game-header"><small className="cw-brand">씨네월드컵</small><h1 className="cw-topic">{summary}</h1><p className="cw-match-number">{roundLabel} · {game.done+1}/{game.total}</p></header>
@@ -397,11 +544,12 @@ function WorldCupGame({recommendation=null}){
             <h3>순위 점수</h3>
             <div className="cw-score-grid">{[30,24,20,17,14,12,10,9,8,7].map((v,i)=><span key={i}>{i+1}위 <b>{v}P</b></span>)}</div>
             <h3>대결 상대 가산점</h3>
-            <p>나를 이긴 영화의 최종 성적 기준</p>
+            <p>64강·32강 탈락 영화에 지급<br/>나를 이긴 영화의 최종 성적 기준</p>
             <div className="cw-score-grid">{[['우승',5],['준우승',4],['4강',3],['8강',2],['16강',1]].map(([label,v])=><span key={label}>{label} <b>+{v}P</b></span>)}</div>
             <h3>고민 시간 가산점</h3>
+            <p>64강부터 결승까지 탈락 영화에 지급</p>
             <div className="cw-score-grid cw-score-time"><span>3초 미만 <b>0P</b></span><span>3~4초 미만 <b>+1P</b></span><span>4~5초 미만 <b>+2P</b></span></div>
-            <p className="cw-score-footnote">가산점은 본선 탈락 영화에 지급됩니다.<br/>자동 선택·시간 미기록은 시간 가산점 제외.</p>
+            <p className="cw-score-footnote">순위 결정전은 가산점 지급 제외.<br/>자동 선택·시간 미기록은 시간 가산점 제외.</p>
           </section>
         </div>
       </div>}
