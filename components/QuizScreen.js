@@ -543,9 +543,13 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
             {/* 문제 번호 */}
             <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              lineHeight: 1.2,
               fontSize: '0.8rem',
               fontWeight: 700,
-              padding: '3px 9px',
+              padding: '4px 9px 2px',
               borderRadius: 20,
               background: '#f5f3ef',
               color: '#6b6560',
@@ -560,9 +564,13 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
             {/* 연도 */}
             {m.year && (
               <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                lineHeight: 1.2,
                 fontSize: '0.8rem',
                 fontWeight: 500,
-                padding: '3px 0',
+                padding: '4px 0 2px',
                 borderRadius: 20,
                 background: '#5d934e',
                 color: '#fff',
@@ -577,9 +585,13 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
             {/* 국가 */}
             {m.country && (
               <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                lineHeight: 1.2,
                 fontSize: '0.8rem',
                 fontWeight: 500,
-                padding: '3px 10px',
+                padding: '4px 10px 2px',
                 borderRadius: 20,
                 background: '#3f2dde',
                 color: '#ffffff',
@@ -593,9 +605,13 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
             {/* 장르 */}
             {m.final_genre && (
               <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                lineHeight: 1.2,
                 fontSize: '0.8rem',
                 fontWeight: 500,
-                padding: '3px 10px',
+                padding: '4px 10px 2px',
                 borderRadius: 20,
                 background: '#5e18c0',
                 color: '#ffffff',
@@ -613,9 +629,12 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                 if (!arr.length) return null
                 return (
                   <span style={{
+                    display: 'block',
+                    textAlign: 'center',
+                    lineHeight: 1.2,
                     fontSize: '0.7rem',
                     fontWeight: 500,
-                    padding: '3px 10px',
+                    padding: '4px 10px 2px',
                     borderRadius: 20,
                     background: '#fff3e0',
                     color: '#cc7a00',
@@ -975,6 +994,8 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                     <span style={{
                       width: 28,
                       height: 28,
+                      lineHeight: 1,
+                      paddingTop: 2,
                       borderRadius: '50%',
                       background: skin.colors.hintNumberBg,
                       color: '#fff',
@@ -997,9 +1018,13 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
 
                       letterSpacing: '0.01em',
 
-                      wordBreak: 'keep-all',
+                      wordBreak: 'break-all',
 
                       overflowWrap: 'anywhere',
+
+                      transform: 'translateY(2px)',
+
+                      flex: 1,
 
                       minWidth: 0
                     }}>
