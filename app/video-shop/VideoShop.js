@@ -47,7 +47,67 @@ function WorldcupNotice({message,onClose}){
  useEffect(()=>{const el=dialog.current;el.showModal();return()=>{if(el.open)el.close()}},[])
  return createPortal(<dialog ref={dialog} className="vs-profile vs-worldcup-notice" aria-labelledby="vs-worldcup-title" onCancel={e=>{e.preventDefault();onClose()}}><article className="vs-profile-card"><header><h2 id="vs-worldcup-title">씨네월드컵</h2><button type="button" aria-label="닫기" onClick={onClose}>×</button></header><div className="vs-profile-body" style={{whiteSpace:'pre-line',padding:'16px'}}>{message}</div></article></dialog>,document.body)
 }
-export default function VideoShop({onClose} = {}){
+function FakeTrophyModal({phase,onConfirm,onClose}){
+ const dialog=useRef(null)
+ const busy=phase==='busy'
+
+ useEffect(()=>{
+  const el=dialog.current
+  el.showModal()
+  return()=>{if(el.open)el.close()}
+ },[])
+
+ const messages={
+  confirm:'광고 시청 후 모형 트로피 3개를 획득할 수 있습니다.',
+  busy:'광고 및 보상 지급을 확인하고 있습니다.',
+  verified:'모형 트로피 3개를 획득했습니다!',
+  pending:'보상 확인 중입니다. 서버 검증이 완료되면 자동으로 지급됩니다.',
+  cancelled:'광고 시청이 완료되지 않았습니다.',
+  error:'광고를 불러오지 못했습니다. 다시 시도해 주세요.',
+  unavailable:'현재 광고를 이용할 수 없습니다.'
+ }
+
+ return createPortal(
+  <dialog
+   ref={dialog}
+   className="vs-fake-modal"
+   aria-labelledby="vs-fake-title"
+   aria-busy={busy}
+   onCancel={e=>{e.preventDefault();if(!busy)onClose()}}
+  >
+   <section className="vs-fake-panel">
+    <h2 id="vs-fake-title">
+     {phase==='verified'?'모형 트로피 획득':'모형 트로피 구매'}
+    </h2>
+
+    <div className={'vs-fake-preview'+(phase==='verified'?' acquired':'')}>
+     {[0,1,2].map(i=>
+      <img key={i} src="/fake_trophy.webp" alt="" style={{'--i':i}}/>
+     )}
+    </div>
+
+    {phase==='verified'&&<div className="vs-fake-plus">+3</div>}
+    {busy&&<div className="vs-fake-spinner"/>}
+
+    <p role="status">{messages[phase]}</p>
+
+    {!busy&&<div className="vs-fake-actions">
+     <button type="button" className="ui-center-button"
+      onClick={phase==='confirm'?onConfirm:onClose}>
+      <span className="ui-button-label">확인</span>
+     </button>
+     {phase==='confirm'&&
+      <button type="button" className="ui-center-button" onClick={onClose}>
+       <span className="ui-button-label">취소</span>
+      </button>
+     }
+    </div>}
+   </section>
+  </dialog>,document.body
+ )
+}
+
+export default function VideoShop({onClose,onPurchaseFakeTrophies} = {}){
  const router=useRouter()
  const [keyboardHeight,setKeyboardHeight]=useState(0)
 
@@ -405,6 +465,49 @@ useEffect(()=>{
  const [profileOpen,setProfileOpen]=useState(false)
  const [worldcupNotice,setWorldcupNotice]=useState(null)
  const [appRequired,setAppRequired]=useState(false)
+ const [fakeTrophyPhase,setFakeTrophyPhase]=useState(null)
+ const fakeTrophyBusy=useRef(false)
+
+ function openFakeTrophyPurchase(){
+  if(fakeTrophyBusy.current||fakeTrophyPhase||
+     worldcupBusy.current||wishlistLoading||wishlistOpen||
+     show||trailer||profileOpen||worldcupNotice||appRequired)return
+
+  playSound('click')
+  document.activeElement?.blur()
+
+  if(!Capacitor.isNativePlatform()){
+   setAppRequired(true)
+   return
+  }
+
+  setFakeTrophyPhase('confirm')
+ }
+
+ async function confirmFakeTrophyPurchase(){
+  if(fakeTrophyBusy.current)return
+
+  fakeTrophyBusy.current=true
+  setFakeTrophyPhase('busy')
+  stopBgm()
+
+  try{
+   const result=await onPurchaseFakeTrophies?.()
+   const status=result?.status||'unavailable'
+
+   setFakeTrophyPhase(status)
+
+   if(status==='verified'){
+    playSound('perfect',0.85)
+   }
+  }catch(error){
+   console.error('[Fake trophy purchase]',error)
+   setFakeTrophyPhase('error')
+  }finally{
+   fakeTrophyBusy.current=false
+   syncAudioRef.current?.()
+  }
+ }
  const worldcupBusy=useRef(false), worldcupRequest=useRef(null)
  useEffect(()=>()=>{const request=worldcupRequest.current;worldcupRequest.current=null;request?.abort()},[])
  async function openWorldcup(){
@@ -463,6 +566,7 @@ useEffect(()=>{
    try{enabled=localStorage.getItem('cineclue_bgm')!=='off'}catch{}
    setBgmEnabled(enabled)
    if(!enabled)return
+   if(fakeTrophyBusy.current){stopBgm();return}
    if(nativeInactive||pageHidden||document.hidden||trailerRef.current){pauseAudioForBackground();return}
    playBgm('videoShopBgm',0.30)
   }
@@ -522,17 +626,26 @@ useEffect(()=>{
  return <main className={`vs-shell${keyboardHeight > 0 ? ' vs-keyboard-open' : ''}`} style={{'--vs-keyboard-height':`${keyboardHeight}px`}}>
   <div className={`vs-stage${entryFade ? ' vs-entry-ready' : ''}`}>
     <img className="vs-bg" src={base+'background.webp'} alt=""/>
-    <a className="vs-back" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}>나가기</a><VideoShopDisplay onClick={openWorldcup} disabled={show||!!trailer||profileOpen||!!worldcupNotice||appRequired}/>
+    <a className="vs-back ui-center-button" href="/" onClick={e=>{e.preventDefault();playSound('click');try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:(Capacitor.getPlatform() === 'ios' ? ImpactStyle.Medium : ImpactStyle.Light)}).catch(()=>{})}catch{}document.activeElement?.blur();if(onClose)onClose();else irisNavigate(router,'/')}}><span className="ui-button-label">나가기</span></a><VideoShopDisplay onClick={openWorldcup} disabled={show||!!trailer||profileOpen||!!worldcupNotice||appRequired}/>
  <img className="vs-keeper" src={base+sprite+'.webp'} alt="영맨"/>
- <img
-
-  className="vs-calendar"
-
-  src={base+'shopkeeper_carendar.webp'}
-
-  alt="탁상달력"
-
-/>
+ {[
+  ['vs-fake-trophies','three_fake_trophy.webp','모형 트로피 구매'],
+  ['vs-fake-sale','fake_trophy_sale.webp','트로피 판매 안내']
+ ].map(([className,file,label])=>
+  <button
+   key={file}
+   type="button"
+   className={className}
+   aria-label={label}
+   aria-haspopup="dialog"
+   disabled={!entryReady||show||!!trailer||profileOpen||
+    !!worldcupNotice||appRequired||wishlistLoading||
+    wishlistOpen||!!fakeTrophyPhase}
+   onClick={openFakeTrophyPurchase}
+  >
+   <img src={base+file} alt="" draggable={false}/>
+  </button>
+ )}
  <button
   type="button"
   className="vs-returned-vhs"
@@ -551,12 +664,18 @@ useEffect(()=>{
 
   <small>▼</small>
 
-)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again" onClick={searchAgain}>다른 영화 검색</button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}{worldcupNotice&&<WorldcupNotice message={worldcupNotice} onClose={()=>setWorldcupNotice(null)}/>}{wishlistOpen&&wishlistData&&<WishlistScreen initialData={wishlistData}
+)}</button>}{ready&&trailerKey&&<button type="button" className="vs-tv" aria-label="예고편 재생" onClick={()=>{if(!show&&!request.current)V(trailerKey)}}><img src={base+'tv_on.webp'} alt=""/></button>}{ready&&<button className="vs-tape" onClick={openCard} aria-label="비디오테이프 열기"><span>TOUCH ➡</span></button>}{ready&&<button type="button" className="vs-search-again ui-center-button" onClick={searchAgain}><span className="ui-button-label">다른 영화 검색</span></button>}{entryReady&&state==='idle'&&<form className="vs-search" onSubmit={search}><div><input ref={searchInput} value={q} onChange={e=>{Q(e.target.value);D(null)}} placeholder="영화 제목을 입력해" aria-label="영화 제목" enterKeyHint="search"/><button disabled={!rows||!key}>검색</button></div>{err?<button type="button" onClick={()=>T(v=>v+1)}>{err} 다시 시도</button>:!rows?null:matches.length>0&&<section>{matches.map(m=><button type="button" key={m.id} onClick={()=>{D(m);Q(m.title)}}>{m.title} ({m.year})</button>)}</section>}</form>}</div><MovieFlipCard key={card?.id||'empty'} movieCard={card} watchProviders={ott} showMovieCard={show} setShowMovieCard={H} movieCardFlipped={flip} setMovieCardFlipped={F} setTrailerKey={V}/>{trailer&&<div className="vs-trailer" onClick={()=>V(null)} style={{background:'rgba(0,0,0,0.5)',zIndex:99999,padding:5,boxSizing:'border-box'}}><div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:600}}><div style={{height:52,display:'flex',justifyContent:'flex-end',alignItems:'center',paddingRight:10}}><button type="button" aria-label="닫기" onClick={e=>{e.stopPropagation();V(null)}} style={{width:28,height:28,borderRadius:'50%',border:'1px solid #ffffff',background:'rgba(0,0,0,0.85)',color:'#fff',fontSize:15,fontWeight:500,padding:0,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button></div><div style={{width:'100%',aspectRatio:'16 / 9',background:'#000',borderRadius:10,overflow:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,0.45)'}}><iframe style={{width:'100%',height:'100%',display:'block',border:0}} title="예고편" src={Capacitor.getPlatform()==='ios'?`https://www.cine-clue.com/trailer?v=${encodeURIComponent(trailer)}`:`https://www.youtube.com/embed/${encodeURIComponent(trailer)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div></div>}{worldcupNotice&&<WorldcupNotice message={worldcupNotice} onClose={()=>setWorldcupNotice(null)}/>}{wishlistOpen&&wishlistData&&<WishlistScreen initialData={wishlistData}
  onRefresh={()=>{
   preloadWishlist().catch(error=>{
    console.warn('Wishlist retry failed',error)
   })
  }}
  onClose={()=>{setWishlistOpen(false)}}/>}
-{profileOpen&&<YoungmanProfile onClose={()=>setProfileOpen(false)}/>} {appRequired&&<AppRequiredModal onDismiss={()=>setAppRequired(false)}/>}</main>
+{profileOpen&&<YoungmanProfile onClose={()=>setProfileOpen(false)}/>} {appRequired&&<AppRequiredModal onDismiss={()=>setAppRequired(false)}/>}
+{fakeTrophyPhase&&<FakeTrophyModal
+ phase={fakeTrophyPhase}
+ onConfirm={confirmFakeTrophyPurchase}
+ onClose={()=>{if(!fakeTrophyBusy.current)setFakeTrophyPhase(null)}}
+/>}
+</main>
 }

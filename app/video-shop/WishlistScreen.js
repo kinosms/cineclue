@@ -323,10 +323,10 @@ export default function WishlistScreen({ onClose, initialData, onRefresh }) {
           <h2 id="wl-title">허리우드비디오 대여목록</h2>
           <button
             type="button"
-            className="wl-close"
+            className="wl-close ui-center-button"
             aria-label="닫기"
             onClick={close}
-          >×</button>
+          ><span className="ui-button-label">×</span></button>
         </div>
 
         <p>

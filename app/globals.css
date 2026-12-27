@@ -498,3 +498,201 @@ html.native-ios .collection-loading-safe {
 html.native-ios .collection-safe-background .collection-close {
   top: calc(24px + var(--safe-top)) !important;
 }
+
+
+/* Shared UI alignment and shop viewport */
+
+:root {
+  --ui-close-size: 32px;
+  --ui-button-line-height: 1.2;
+}
+
+.ui-center-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: var(--ui-button-line-height);
+  box-sizing: border-box;
+}
+
+.ui-center-button > .ui-button-label {
+  display: block;
+  transform: translateY(1px);
+}
+
+/* Hollywood Video: full viewport without outer safe-area padding */
+
+html:has(.vs-shell),
+body:has(.vs-shell) {
+  overflow: hidden;
+  background: #000;
+}
+
+.app-wrap:has(.vs-shell),
+.app-inner:has(.vs-shell),
+html.native-ios .app-inner:has(.vs-shell) {
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+
+/* Perfect round celebration */
+.perfect-celebration {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: perfectExit 2.7s ease-in-out both;
+}
+
+.perfect-impact {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  will-change: transform, opacity;
+  animation: perfectSlam .95s linear both;
+}
+
+.perfect-title {
+  font-size: clamp(54px, 17.5vw, 100px);
+  font-weight: 1000;
+  font-style: italic;
+  letter-spacing: -2px;
+  line-height: 1.15;
+  text-align: center;
+  color: #FFE58A;
+  -webkit-text-stroke: 1.5px #8B4900;
+  text-shadow:
+    0 3px 0 #B76C12,
+    0 5px 0 #713800,
+    0 8px 10px rgba(0,0,0,.9),
+    0 0 24px rgba(255,195,55,.8);
+}
+
+.perfect-life {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 18px;
+  border-radius: 24px;
+  border: 1.5px solid #FFE49A;
+  background: rgba(35,20,10,.94);
+  color: #FFF4C6;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.2;
+  box-shadow: 0 3px 15px rgba(0,0,0,.6);
+  animation: perfectLifeIn .45s .85s both;
+}
+
+.perfect-life > span:first-child {
+  color: #FF6262;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.perfect-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255,236,156,.65),
+    transparent 70%
+  );
+  animation: perfectFlash .55s .30s both;
+}
+
+@keyframes perfectSlam {
+  0% {
+    opacity: 0;
+    transform: perspective(800px) translateZ(480px);
+    animation-timing-function: cubic-bezier(.4,0,.8,.6);
+  }
+  38% {
+    opacity: 1;
+    transform: perspective(800px) translateZ(-35px);
+    animation-timing-function: cubic-bezier(.15,.65,.35,1);
+  }
+  64% {
+    opacity: 1;
+    transform: perspective(800px) translateZ(95px);
+    animation-timing-function: cubic-bezier(.4,0,.6,1);
+  }
+  86% {
+    opacity: 1;
+    transform: perspective(800px) translateZ(-8px);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(800px) translateZ(0);
+  }
+}
+
+@keyframes perfectFlash {
+  0%   { opacity: 0; }
+  20%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes perfectLifeIn {
+  from { opacity: 0; transform: translateY(12px) scale(.8); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes perfectExit {
+  0%, 78% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .perfect-impact,
+  .perfect-life {
+    animation: none;
+  }
+  .perfect-flash {
+    display: none;
+  }
+}
+
+
+/* Perfect reward optical alignment */
+.perfect-life {
+  box-sizing: border-box;
+  min-width: 96px;
+  height: 46px;
+  padding: 0 16px;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.perfect-life > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.perfect-life > span:first-child {
+  transform: translateY(1px);
+}
+
+.perfect-life > span:last-child {
+  font-size: 20px;
+  transform: translateY(1px);
+}

@@ -387,9 +387,9 @@ export default function Collection(props) {
 
             right: 24,
 
-            width: 42,
+            width: 'var(--ui-close-size)',
 
-            height: 42,
+            height: 'var(--ui-close-size)',
 
             borderRadius: '50%',
 
@@ -413,21 +413,19 @@ export default function Collection(props) {
 
         >
 
-          <span style={{
-
-            fontSize: 20,
-
-            color: '#fff',
-
-            fontWeight: 700,
-
-            lineHeight: 1
-
-          }}>
-
-            ×
-
-          </span>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            aria-hidden="true"
+            style={{ display: 'block', flexShrink: 0 }}
+          >
+            <path d="M6 6L18 18M18 6L6 18" />
+          </svg>
 
         </div>
 
@@ -558,6 +556,7 @@ export default function Collection(props) {
         }}>
           {GENRES.map(g => (
             <button
+              className="ui-center-button"
               key={g.key}
               aria-pressed={genreFilter === g.key}
               onClick={() => {
@@ -585,7 +584,7 @@ export default function Collection(props) {
                 cursor: 'pointer'
               }}
             >
-              {g.label}
+              <span className="ui-button-label">{g.label}</span>
             </button>
           ))}
         </div>
@@ -618,7 +617,7 @@ export default function Collection(props) {
           >
 
             {/* SORT */}
-            <button
+            <button className="ui-center-button"
               onClick={() => {
                 playSound('arrange')
                 setFilterLoading(true)
@@ -640,7 +639,7 @@ export default function Collection(props) {
               }}
             >
 
-              {sortType === 'recent' ? '등록순' : sortType === 'name' ? '이름순' : '개봉순'}
+              <span className="ui-button-label">{sortType === 'recent' ? '등록순' : sortType === 'name' ? '이름순' : '개봉순'}</span>
 
             </button>
 

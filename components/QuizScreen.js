@@ -995,7 +995,7 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                       width: 28,
                       height: 28,
                       lineHeight: 1,
-                      paddingTop: 2,
+                      paddingTop: 1,
                       borderRadius: '50%',
                       background: skin.colors.hintNumberBg,
                       color: '#fff',
@@ -1021,8 +1021,6 @@ useEffect(() => { setActiveProviderId(null) }, [qi, answered])
                       wordBreak: 'break-all',
 
                       overflowWrap: 'anywhere',
-
-                      transform: 'translateY(2px)',
 
                       flex: 1,
 

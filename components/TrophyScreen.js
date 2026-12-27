@@ -13,11 +13,13 @@ const number = n => n.toLocaleString('ko-KR')
 function Placeholder() {
   return <svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M5 13h22v14H5zM5 13 3 7l22-5 2 6zM9 6l5 5M17 4l5 5M5 18h22" /></svg>
 }
-export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [], totalTrophies, status, onRetry, wallet, walletStatus, onRedeem, redeeming, newTrophyCount = 0, onAcquisitionComplete, instantAnswerActive, instantAnswerLabel, selChar, CharAvatar,
+export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [], totalTrophies, status, onRetry, wallet, walletStatus, onRedeem, redeeming, newTrophyCount = 0, onAcquisitionComplete,
+  newFakeTrophyCount = 0, onFakeAcquisitionComplete, instantAnswerActive, instantAnswerLabel, selChar, CharAvatar,
   supabase, authUser, showMovieCard, setMovieCard, setMovieCardFlipped,
   setShowMovieCard, fetchWatchProviders, setWatchProviders, trailerKey }) {
   const [activeTab, setActiveTab] = useState('missions')
   const listRef = useRef(null)
+  const missionAutoScrolled = useRef(false)
   const [confirmExchange, setConfirmExchange] = useState(null)
   const confirmLock = useRef(false)
   const [spendAnimation, setSpendAnimation] = useState(null)
@@ -25,11 +27,16 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
   const [lifeRechargeAmount, setLifeRechargeAmount] = useState(0)
   const [lifeRechargeResult, setLifeRechargeResult] = useState(null)
   const walletIconRef = useRef(null)
+  const fakeWalletIconRef = useRef(null)
   const spendTimers = useRef([])
   const [acquisition, setAcquisition] = useState(null)
   const [acquisitionFrame, setAcquisitionFrame] = useState(0)
   const acquisitionTimers = useRef([])
   const acquisitionLock = useRef(false)
+  const fakeAcquisitionCompleteRef = useRef(onFakeAcquisitionComplete)
+  fakeAcquisitionCompleteRef.current = onFakeAcquisitionComplete
+
+  const [fakeAcquisitionFrame, setFakeAcquisitionFrame] = useState(0)
   const acquisitionCompleteRef = useRef(onAcquisitionComplete)
   acquisitionCompleteRef.current = onAcquisitionComplete
 
@@ -46,18 +53,27 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
 
   async function executeExchange() {
     if (!confirmExchange || redeeming || confirmLock.current ||
-        acquisitionLock.current || newTrophyCount > 0) return
+        acquisitionLock.current || newTrophyCount > 0 ||
+        newFakeTrophyCount > 0) return
     confirmLock.current = true
 
     const item = confirmExchange
     const beforeLives = Number(wallet?.lives ?? 0)
-    const beforeAvailable = Number(wallet?.available_trophies ?? 0)
+    const isFake = item.currency === 'fake'
+    const step = 450 / item.cost
+    const beforeAvailable = Number(
+      isFake ? wallet?.available_fake_trophies ?? 0
+             : wallet?.available_trophies ?? 0
+    )
     const beforeSpent = Number(wallet?.spent_trophies ?? 0)
-    const rect = walletIconRef.current?.getBoundingClientRect()
+    const rect = (isFake ? fakeWalletIconRef : walletIconRef)
+      .current?.getBoundingClientRect()
 
     setSpendFrame(0)
     setSpendAnimation({
       phase: 'pending',
+      currency: item.currency,
+      step,
       cost: item.cost,
       beforeAvailable,
       beforeSpent,
@@ -68,8 +84,8 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
     let animated = false
 
     try {
-      const result = await onRedeem?.(item.id)
-      if (!result) return
+      const result = await onRedeem?.(item.id, item.currency)
+      if (!result?.success) return
 
       const rechargeAmount =
         item.id !== 'instant_answer' &&
@@ -86,18 +102,19 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
 
       animated = true
 
-      const spendDuration = 700 + (item.cost - 1) * 650
+      const spendDuration = 700
       const rechargeDuration = rechargeAmount > 0 ? 3500 : 0
 
       // 트로피 사용 효과: 한 개씩 순차적으로 표시
       for (let i = 1; i <= item.cost; i++) {
         spendTimers.current.push(setTimeout(() => {
           setSpendFrame(i)
-        }, 450 + (i - 1) * 650))
+        }, Math.round(i * step)))
       }
 
       // 생명 충전 효과: 트로피 효과와 동시에 시작
       if (rechargeAmount > 0) {
+        playSound('revival')
         setLifeRechargeResult({
           lives: result.lives,
           maxLives: result.maxLives
@@ -247,10 +264,10 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
       }
     }
   }
-  // In-progress → completed movies → not started → completed attendance.
+  // In-progress → not started → completed.
   const missionGroup = m => {
-    if (m.completed === true) return m.mission_type === 'attendance' ? 3 : 1
-    return Number(m.current_count || 0) > 0 || Number(m.progress_percent || 0) > 0 ? 0 : 2
+    if (m.completed === true) return 2
+    return Number(m.current_count || 0) > 0 || Number(m.progress_percent || 0) > 0 ? 0 : 1
   }
   const missionProgress = m => {
     const target = Number(m.required_count || 0)
@@ -272,11 +289,54 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
       return a.registrationIndex - b.registrationIndex
     })
   const hasMissionData = totalTrophies != null
+
+  const firstNewCompletedMissionId = missions.find(m =>
+    m.completed === true &&
+    alertMissionIds.includes(String(m.id))
+  )?.id
+
+  useEffect(() => {
+    if (missionAutoScrolled.current ||
+        activeTab !== 'missions' ||
+        status !== 'ready' ||
+        !hasMissionData ||
+        firstNewCompletedMissionId == null) return
+
+    const frame = requestAnimationFrame(() => {
+      const list = listRef.current
+      if (!list) return
+
+      const target = Array.from(
+        list.querySelectorAll('[data-mission-id]')
+      ).find(el =>
+        el.dataset.missionId === String(firstNewCompletedMissionId)
+      )
+
+      if (!target) return
+
+      missionAutoScrolled.current = true
+
+      list.scrollTo({
+        top: Math.max(0,
+          list.scrollTop +
+          target.getBoundingClientRect().top -
+          list.getBoundingClientRect().top - 8
+        ),
+        behavior: 'smooth'
+      })
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [activeTab, status, hasMissionData, firstNewCompletedMissionId])
   const earned = Number(totalTrophies ?? trophyCount(rows))
   const spent = Number(wallet?.spent_trophies ?? 0)
   const available = Number(wallet?.available_trophies ?? 0)
+  const fakeAvailable = Number(wallet?.available_fake_trophies ?? 0)
+  const fakeWalletReady = wallet?.available_fake_trophies != null &&
+    Number.isFinite(fakeAvailable) && fakeAvailable >= 0
   const walletReady = walletStatus === 'ready' && !!wallet
-  const acquisitionPending = !acquisition && newTrophyCount > 0
+  const acquisitionPending = !acquisition &&
+    (newTrophyCount > 0 || newFakeTrophyCount > 0)
 
   const displayEarned = acquisition
     ? acquisition.beforeEarned + acquisitionFrame
@@ -287,67 +347,103 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
         redeeming || !walletReady || status !== 'ready') return
 
     const count = Number(newTrophyCount)
+    const fakeCount = Number(newFakeTrophyCount)
 
-    if (!Number.isInteger(count) || count <= 0) return
+    if (!Number.isInteger(count) || count < 0 ||
+        !Number.isInteger(fakeCount) || fakeCount < 0 ||
+        (count === 0 && fakeCount === 0)) return
+
+    if (fakeCount > 0 &&
+        (!fakeWalletReady ||
+         !Number.isFinite(Number(wallet?.earned_fake_trophies)))) return
 
     // 미션 정보와 지갑 정보가 일치할 때만 실행
     if (Number(wallet?.earned_trophies) !== earned) return
 
     acquisitionLock.current = true
     setAcquisitionFrame(0)
+    setFakeAcquisitionFrame(0)
 
     setAcquisition({
       count,
       targetEarned: earned,
       beforeEarned: Math.max(0, earned - count),
-      beforeAvailable: available - count
+      beforeAvailable: available - count,
+      fakeCount,
+      beforeFakeAvailable: fakeAvailable - fakeCount
     })
 
-    for (let i = 1; i <= count; i++) {
+    const acquisitionDuration = 700
+    const countDuration = 450
+    const steps = Math.min(Math.max(count, fakeCount), 15)
+
+    for (let i = 1; i <= steps; i++) {
       acquisitionTimers.current.push(setTimeout(() => {
-        setAcquisitionFrame(i)
-      }, i * 650))
+        setAcquisitionFrame(Math.floor(count * i / steps))
+        setFakeAcquisitionFrame(Math.floor(fakeCount * i / steps))
+      }, Math.round(countDuration * i / steps)))
     }
 
     acquisitionTimers.current.push(setTimeout(() => {
-      acquisitionCompleteRef.current?.(earned)
+      if (count > 0) {
+        acquisitionCompleteRef.current?.(earned)
+      }
+
+      if (fakeCount > 0) {
+        fakeAcquisitionCompleteRef.current?.(
+          Number(wallet.earned_fake_trophies)
+        )
+      }
+
       setAcquisition(null)
       setAcquisitionFrame(0)
+      setFakeAcquisitionFrame(0)
       acquisitionLock.current = false
       acquisitionTimers.current = []
-    }, count * 650 + 450))
+    }, acquisitionDuration))
 
-  }, [newTrophyCount, earned, available, walletReady,
-      wallet?.earned_trophies, status, redeeming, spendAnimation,
-      lifeRechargeAmount])
+  }, [newTrophyCount, newFakeTrophyCount,
+      earned, available, fakeAvailable,
+      walletReady, fakeWalletReady,
+      wallet?.earned_trophies, wallet?.earned_fake_trophies,
+      status, redeeming, spendAnimation, lifeRechargeAmount])
 
-  const displayAvailable = spendAnimation
+  const displayAvailable = spendAnimation?.currency === 'real'
     ? Math.max(0, spendAnimation.beforeAvailable - spendFrame)
     : acquisition
       ? Math.max(0, acquisition.beforeAvailable + acquisitionFrame)
       : acquisitionPending
         ? Math.max(0, available - newTrophyCount)
         : available
-  const displaySpent = spendAnimation
+  const displaySpent = spendAnimation?.currency === 'real'
     ? spendAnimation.beforeSpent + spendFrame
     : spent
+
+  const displayFakeAvailable = spendAnimation?.currency === 'fake'
+    ? Math.max(0, spendAnimation.beforeAvailable - spendFrame)
+    : acquisition
+      ? Math.max(0, acquisition.beforeFakeAvailable + fakeAcquisitionFrame)
+      : Math.max(0, fakeAvailable - newFakeTrophyCount)
 
   const exchanges = [
     {
       id: 'instant_answer',
       cost: 1,
+      fakeCost: 4,
       title: '오답 바로 보기',
       description: '1시간 동안 오답 즉시 확인'
     },
     {
       id: 'refill_lives',
       cost: 2,
+      fakeCost: 10,
       title: '생명 충전',
       description: '현재 최대 생명까지 충전'
     },
     {
       id: 'expand_lives',
       cost: 5,
+      fakeCost: 16,
       title: '최대 생명 확장',
       description: '최대 생명 +5 및 충전 (최대 생명은 20개까지입니다)'
     }
@@ -569,6 +665,118 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
         }
       }
 
+
+      /* Separate real and mock trophy balances */
+      .trophy-wallet{
+        grid-template-columns:1fr .85fr 1.65fr;
+      }
+
+      .trophy-wallet-item.available .trophy-wallet-number{
+        gap:3px;
+        font-size:21px;
+        font-variant-numeric:tabular-nums;
+      }
+
+
+
+
+
+      .trophy-exchange-guide{
+        display:flex;
+        flex-wrap:wrap;
+        justify-content:center;
+        gap:5px 14px;
+        padding:0 8px 10px;
+        font-size:12px;
+        line-height:1.4;
+        color:#aeb5c3;
+        word-break:keep-all;
+      }
+
+      .trophy-exchange-guide > div{
+        display:flex;
+        align-items:center;
+        gap:7px;
+      }
+
+      .trophy-exchange-guide img{
+        width:18px;
+        height:24px;
+        object-fit:contain;
+        flex-shrink:0;
+      }
+
+      @media(max-width:680px){
+        .trophy-exchange-guide{
+          flex-direction:column;
+          align-items:flex-start;
+          text-align:left;
+        }
+      }
+
+      .trophy-wallet-fake{
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        gap:3px;
+        margin-left:5px;
+        padding-left:7px;
+        border-left:1px solid #ffffff26;
+        color:#dce0e7;
+      }
+
+      .trophy-wallet-fake img{
+        width:16px;
+        height:25px;
+        object-fit:contain;
+      }
+
+      .trophy-exchange-options{
+        display:flex;
+        align-items:center;
+        flex-shrink:0;
+        gap:5px;
+      }
+
+      .trophy-exchange-options .trophy-exchange-button{
+        min-width:56px;
+        min-height:40px;
+        padding:5px 6px;
+        gap:2px;
+        box-sizing:border-box;
+      }
+
+      .trophy-exchange-button.fake{
+        border-color:#8b929e;
+        background:#b9c2d014;
+        color:#dce0e7;
+      }
+
+      .trophy-exchange-button.fake img{
+        width:14px;
+        height:25px;
+      }
+
+      .trophy-exchange-button span{
+        line-height:1;
+        white-space:nowrap;
+        transform:translateY(1px);
+      }
+
+      .trophy-confirm-cost.fake{
+        color:#dce0e7;
+      }
+
+      @media(max-width:360px){
+        .trophy-exchange-row{gap:6px;padding:10px 7px}
+        .trophy-exchange-options .trophy-exchange-button{
+          min-width:49px;padding:4px;
+        }
+        .trophy-wallet-item.available .trophy-wallet-number{
+          font-size:18px;
+        }
+      }
+
     `}</style>
     <div className="trophy-panel">
       <header className="trophy-top">
@@ -630,13 +838,28 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
           <div className="trophy-wallet-item available">
             현재 보유
             <div className="trophy-wallet-number">
-              <span className="trophy-acquisition-anchor">
-                <img ref={walletIconRef} src="/icons/trophy_score.webp" alt=""/>
+
+                <span className="trophy-acquisition-anchor">
+                  <img ref={walletIconRef} src="/icons/trophy_score.webp" alt=""/>
+                </span>
+                {wallet ? <span
+                  key={acquisition ? `acquisition-${acquisitionFrame}` : 'normal'}
+                  className={acquisition && acquisitionFrame > 0 ? 'trophy-count-in' : ''}
+                >{number(displayAvailable)}</span> : '–'}
+
+
+              <span className="trophy-wallet-fake" aria-label="모형 트로피 보유량">
+                <img ref={fakeWalletIconRef}
+                  src="/fake_trophy.webp" alt=""/>
+                <span
+                  key={acquisition?.fakeCount > 0
+                    ? `fake-acquisition-${fakeAcquisitionFrame}`
+                    : 'normal'}
+                  className={acquisition?.fakeCount > 0 &&
+                    fakeAcquisitionFrame > 0 ? 'trophy-count-in' : ''}
+                >{fakeWalletReady
+                  ? number(displayFakeAvailable) : '–'}</span>
               </span>
-              {wallet ? <span
-                key={acquisition ? `acquisition-${acquisitionFrame}` : 'normal'}
-                className={acquisition && acquisitionFrame > 0 ? 'trophy-count-in' : ''}
-              >{number(displayAvailable)}</span> : '–'}
             </div>
           </div>
         </div>
@@ -658,6 +881,16 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
       <div className="trophy-list" ref={listRef}>
         {activeTab === 'exchange' && (
         <section className="trophy-exchanges">
+          <div className="trophy-exchange-guide">
+            <div>
+              <img src="/icons/trophy_score.webp" alt="트로피"/>
+              <span>미션을 완료하여 트로피를 획득하세요.</span>
+            </div>
+            <div>
+              <img src="/fake_trophy.webp" alt="모형 트로피"/>
+              <span>허리우드비디오에서 모형 트로피를 구매하세요.</span>
+            </div>
+          </div>
 
 
           {exchanges.map(item => {
@@ -678,24 +911,41 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
                 {full && <div className="trophy-exchange-status">생명 충전 완료</div>}
                 {expanded && <div className="trophy-exchange-status">최대 생명 20개</div>}
               </div>
-              <button
-                type="button"
-                className="trophy-exchange-button"
-                disabled={!walletReady || redeeming || !!spendAnimation ||
-                  !!acquisition || acquisitionPending ||
-                  lifeRechargeAmount > 0 || available < item.cost ||
-                  active || full || expanded ||
-                  (item.id !== 'instant_answer' && Number(wallet?.lives) <= 0)}
-                onClick={() => {
-                  if (confirmLock.current || redeeming) return
-                  playSound('click')
-                  setConfirmExchange(item)
-                }}
-                aria-label={`${item.title}, 트로피 ${item.cost}개`}
-              >
-                <img src="/icons/trophy_score.webp" alt=""/>
-                × {item.cost}
-              </button>
+              <div className="trophy-exchange-options">
+                {[
+                  {currency:'real',cost:item.cost,
+                    balance:available,
+                    icon:'/icons/trophy_score.webp',
+                    label:'트로피'},
+                  {currency:'fake',cost:item.fakeCost,
+                    balance:fakeAvailable,
+                    icon:'/fake_trophy.webp',
+                    label:'모형 트로피'}
+                ].map(option => (
+                  <button
+                    key={option.currency}
+                    type="button"
+                    className={'trophy-exchange-button '+option.currency}
+                    disabled={!walletReady || redeeming ||
+                      !!spendAnimation || !!acquisition ||
+                      acquisitionPending || lifeRechargeAmount > 0 ||
+                      (option.currency === 'fake' && !fakeWalletReady) ||
+                      option.balance < option.cost ||
+                      active || full || expanded ||
+                      (item.id !== 'instant_answer' &&
+                        Number(wallet?.lives) <= 0)}
+                    onClick={() => {
+                      if (confirmLock.current || redeeming) return
+                      playSound('click')
+                      setConfirmExchange({...item,...option})
+                    }}
+                    aria-label={`${item.title}, ${option.label} ${option.cost}개`}
+                  >
+                    <img src={option.icon} alt=""/>
+                    <span>× {option.cost}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           })}
         </section>
@@ -706,7 +956,7 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
             수집한 포스터 <strong>{hasMissionData ? number(collected) : '–'} / {total}</strong>
           </div>
         {cardError && <p role="alert" style={{fontSize:12,textAlign:"center"}}>포스터 정보를 불러오지 못했습니다. 다시 눌러 주세요.</p>}
-        {!hasMissionData ? <div style={{padding:24,textAlign:'center',fontSize:13}}>수집 현황을 불러오는 중...</div> : missions.map(m=>{const complete=m.completed === true; const target=Number(m.required_count || 0); const count=complete ? target : Number(m.current_count || 0);return <section key={m.id} className={'trophy-row'+(complete?' complete':'')+
+        {!hasMissionData ? <div style={{padding:24,textAlign:'center',fontSize:13}}>수집 현황을 불러오는 중...</div> : missions.map(m=>{const complete=m.completed === true; const target=Number(m.required_count || 0); const count=complete ? target : Number(m.current_count || 0);return <section key={m.id} data-mission-id={String(m.id)} className={'trophy-row'+(complete?' complete':'')+
           (alertMissionIds.includes(String(m.id))?' highlighted':'')}>
           <div className="trophy-mission-head"><div className="trophy-mission-copy"><div className="trophy-title">{m.title}{alertMissionIds.includes(String(m.id)) && <span className="trophy-new-dot" role="img" aria-label="새 미션 또는 진행 변경"/>}</div><div className="trophy-description">{m.description}</div></div><div className="trophy-mission-status"><div className="trophy-progress"><div className="trophy-track" role="progressbar" aria-label={m.title} aria-valuemin={0} aria-valuemax={target} aria-valuenow={count}><div className="trophy-fill" style={{width:`${complete ? 100 : Number(m.progress_percent || 0)}%`}}/></div>{count} / {target}</div><div style={{display:"flex",alignItems:"center",gap:0,marginTop:5,fontSize:12,color:"#f4d18a"}}><img src="/icons/trophy_score.webp" alt="트로피" style={{width:19,height:19,objectFit:"contain"}}/>× {m.trophy_reward}</div>{complete&&<div className="trophy-done">완료</div>}</div></div>
           {m.mission_type === "attendance" && <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{Array.from({length:target},(_,i)=><span key={i} style={{padding:"5px 8px",borderRadius:5,background:i<count?"#285b45":"#2b323e",color:i<count?"#a6f6c4":"#aeb5c3",fontSize:11}}>{i+1}일{i<count?" ✓":""}</span>)}</div>}
@@ -731,16 +981,18 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
 
     {spendAnimation?.phase === 'playing' && (
       <div className="trophy-spend-layer" aria-hidden="true">
-        {Array.from({length: spendAnimation.cost}, (_, i) => (
+        {Array.from({length: 1}, (_, i) => (
           <img
             key={i}
             className="trophy-spend-particle"
-            src="/icons/trophy_score.webp"
+            src={spendAnimation.currency === 'fake'
+              ? '/fake_trophy.webp'
+              : '/icons/trophy_score.webp'}
             alt=""
             style={{
               left: spendAnimation.x,
               top: spendAnimation.y,
-              animationDelay: `${i * 650}ms`
+              animationDelay: '0ms'
             }}
           />
         ))}
@@ -761,8 +1013,8 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
       <div className="trophy-confirm-overlay">
         <div className="trophy-confirm-card"
           role="dialog" aria-modal="true" aria-label="트로피 교환 확인">
-          <div className="trophy-confirm-cost">
-            <img src="/icons/trophy_score.webp" alt="트로피"/>
+          <div className={'trophy-confirm-cost '+confirmExchange.currency}>
+            <img src={confirmExchange.icon} alt={confirmExchange.label}/>
             × {confirmExchange.cost}
           </div>
           <div className="trophy-confirm-title">
@@ -770,7 +1022,7 @@ export default function TrophyScreen({ onClose, rows = [], alertMissionIds = [],
           </div>
           <div className="trophy-confirm-text">
             {confirmExchange.description}<br/>
-            트로피 {confirmExchange.cost}개를 사용하시겠습니까?
+            {confirmExchange.label} {confirmExchange.cost}개를 사용하시겠습니까?
             {confirmExchange.id === 'expand_lives' && <>
               <br/>사망 후 광고로 부활하면<br/>
               최대 생명은 다시 10개가 됩니다.

@@ -29,6 +29,8 @@ const SOUND_MAP = {
   sf_mode_bgm: '/sf_mode_bgm.mp3',
   sf_mode_combo: '/sf_mode_combo.mp3',
   levelup: '/levelup.mp3',
+  perfect: '/perfect.mp3',
+  resultCard: '/result_card.mp3',
 }
 
 // Web Audio only: no HTMLAudioElement or MediaSession metadata.
@@ -82,7 +84,7 @@ export function setSfxEnabled(v) { sfxEnabled = !!v; if (!v) resetSfxPool() }
 export function setBgmEnabled(v) { bgmEnabled = !!v; if (!v) stopBgm() }
 export function playSound(name, vol = .65) {
   if (typeof window === 'undefined' || networkPaused || document.hidden) return
-  if (name === 'wrong' && Capacitor.isNativePlatform() && localStorage.getItem('cineclue_vibration') !== 'off') Haptics.impact({style: ImpactStyle.Light}).catch(() => {})
+  if (name === 'wrong' && Capacitor.isNativePlatform() && localStorage.getItem('cineclue_vibration') !== 'off') Haptics.impact({style: (Capacitor.getPlatform() === 'ios' ? ImpactStyle.Heavy : ImpactStyle.Light)}).catch(() => {})
   if (!sfxEnabled) return
   const c = unlock(); if (!c) return
   const epoch = sfxEpoch, namedEpoch = epochs.get(name), requested = Date.now()

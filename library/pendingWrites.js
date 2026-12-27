@@ -56,8 +56,11 @@ async function send(supabase, id, row, sid) {
     controllers.set(id, controller)
     let result
     try {
-      if (args.p_operation === 'trophy_redeem') {
-        result = await supabase.rpc('cineclue_redeem_trophy', {
+      if (['trophy_redeem', 'fake_trophy_redeem'].includes(args.p_operation)) {
+        const rpcName = args.p_operation === 'fake_trophy_redeem'
+          ? 'cineclue_redeem_fake_trophy'
+          : 'cineclue_redeem_trophy'
+        result = await supabase.rpc(rpcName, {
           p_request_id: args.p_request_id,
           p_benefit_type: args.p_payload.benefit_type
         }).abortSignal(controller.signal)

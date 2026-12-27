@@ -67,6 +67,7 @@ export default function ResultScreen(props) {
     handleShowAnswers,
     instantAnswerActive,
     instantAnswerLabel,
+    perfectReward,
     getProfileStats,
     setWatchProviders
   } = props
@@ -159,11 +160,22 @@ export default function ResultScreen(props) {
 
 const totalScoreRef = useRef(null)
 const posterScoreRefs = useRef([])
+const resultCardSoundsPlayed = useRef(new Set())
 const flightAnimations = useRef([])
 const flightLayerRef = useRef(null)
 const [loadedPosters, setLoadedPosters] = useState({})
 const [revealStarted, setRevealStarted] = useState(false)
 const [revealFinished, setRevealFinished] = useState(false)
+  const perfectSoundPlayed = useRef(false)
+
+  useEffect(() => {
+    if (!perfectReward || !revealFinished || skipResultAnimation) return
+    if (perfectSoundPlayed.current) return
+
+    perfectSoundPlayed.current = true
+    playSound('perfect', 0.85)
+  }, [perfectReward, revealFinished, skipResultAnimation])
+
 const [missionRevealDone, setMissionRevealDone] = useState({})
 const [showResultButtons, setShowResultButtons] = useState(false)
 const [showAnswerInfo, setShowAnswerInfo] = useState(false)
@@ -729,6 +741,15 @@ const sortedRanking = [...patchedRanking].sort(
                   return (
                     <div
                       key={i}
+                      onAnimationStart={e => {
+                        if (skipResultAnimation || !revealStarted) return
+                        if (e.target !== e.currentTarget) return
+                        if (!e.animationName.startsWith('posterSlam')) return
+                        if (resultCardSoundsPlayed.current.has(i)) return
+
+                        resultCardSoundsPlayed.current.add(i)
+                        playSound('resultCard', 0.65)
+                      }}
                       onAnimationEnd={e => {
                         if (isMissionPoster && e.target === e.currentTarget &&
                             e.animationName.startsWith('posterImpact')) {
@@ -1100,6 +1121,26 @@ const sortedRanking = [...patchedRanking].sort(
             >
               홈으로
             </button>
+          </div>
+        )}
+
+        {/* Perfect round celebration */}
+        {perfectReward && revealFinished && !skipResultAnimation && (
+          <div className="perfect-celebration"
+               role="status"
+               aria-label={perfectReward.lifeAdded
+                 ? 'PERFECT! 목숨 +1'
+                 : 'PERFECT!'}>
+            <div className="perfect-flash" aria-hidden="true" />
+            <div className="perfect-impact">
+              <div className="perfect-title">PERFECT!</div>
+              {perfectReward.lifeAdded && (
+                <div className="perfect-life">
+                  <span aria-hidden="true">♥</span>
+                  <span>+1</span>
+                </div>
+              )}
+            </div>
           </div>
         )}
 

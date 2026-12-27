@@ -256,7 +256,7 @@ function WorldCupGame({recommendation=null}){
     e.currentTarget.closest('.cw-stage')?.setAttribute('inert','')
     exiting.current=true;gameAudio.current=null;stopBgm();stopWorldcupSfx();run.current++;lock.current=true;clearTimeout(transition.current)
     playSound('click')
-    try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})}catch{}
+    try{if(Capacitor.isNativePlatform()&&localStorage.getItem('cineclue_vibration')!=='off')Haptics.impact({style:(Capacitor.getPlatform() === 'ios' ? ImpactStyle.Medium : ImpactStyle.Light)}).catch(()=>{})}catch{}
     document.activeElement?.blur()
     irisNavigate(router,destination)
   }

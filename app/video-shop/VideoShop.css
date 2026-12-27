@@ -563,3 +563,159 @@ button.vs-returned-vhs > span::after {
   line-height: 1;
   vertical-align: middle;
 }
+
+
+/* Keep shop stage inside the viewport */
+
+.vs-shell {
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  overflow: hidden;
+  background: #000;
+}
+
+
+/* Mock trophy shop objects */
+.vs-fake-trophies,
+.vs-fake-sale {
+  position: absolute;
+  z-index: 4;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vs-fake-trophies {
+  left: 84.2%;
+  bottom: 25.8%;
+  width: 12%;
+}
+
+.vs-fake-sale {
+  right: 0.8%;
+  bottom: 19%;
+  width: 21%;
+}
+
+.vs-fake-trophies img,
+.vs-fake-sale img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.vs-fake-trophies:active,
+.vs-fake-sale:active {
+  filter: brightness(1.2);
+}
+
+.vs-fake-modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: calc(100% - 40px);
+  max-width: 310px;
+  max-height: 90dvh;
+  background: transparent;
+  color: #fff;
+  border: none;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.vs-fake-modal::backdrop {
+  background: rgba(0,0,0,.82);
+}
+
+.vs-fake-panel {
+  padding: 24px 20px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.vs-fake-panel h2 {
+  margin: 0 0 22px;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.vs-fake-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  height: 105px;
+}
+
+.vs-fake-preview img {
+  width: auto;
+  height: 82px;
+  object-fit: contain;
+}
+
+.vs-fake-panel p {
+  margin: 20px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+
+.vs-fake-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.vs-fake-actions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  border: 1.5px solid #fff;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vs-fake-preview.acquired img {
+  animation: vsFakeAcquire .55s
+    cubic-bezier(.18,.85,.3,1.3) both;
+  animation-delay: calc(var(--i) * 180ms);
+}
+
+.vs-fake-plus {
+  margin-top: 8px;
+  font-size: 36px;
+  font-weight: 900;
+  color: #e6e6e6;
+  animation: vsFakeAcquire .45s .65s both;
+}
+
+.vs-fake-spinner {
+  width: 24px;
+  height: 24px;
+  margin: 16px auto 0;
+  border: 2px solid rgba(255,255,255,.25);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: vsFakeSpin .8s linear infinite;
+}
+
+@keyframes vsFakeAcquire {
+  0% {opacity:0;transform:scale(.3) translateY(25px)}
+  70% {opacity:1;transform:scale(1.15) translateY(-5px)}
+  100% {opacity:1;transform:scale(1) translateY(0)}
+}
+
+@keyframes vsFakeSpin {
+  to {transform:rotate(360deg)}
+}

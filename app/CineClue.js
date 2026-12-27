@@ -1660,6 +1660,7 @@ async function completeAccountMerge(user) {
     crazyStreak,
     roundStartScore,
     results,
+    perfectReward,
     quizMode,
     choices,
     progress,
@@ -1717,6 +1718,7 @@ function restoreAppSnapshot(options = {}) {
     setCrazyStreak(s.crazyStreak ?? 0)
     setRoundStartScore(s.roundStartScore ?? 0)
     setResults(Array.isArray(s.results) ? s.results : [])
+    setPerfectReward(s.screen === 'result' ? (s.perfectReward ?? null) : null)
     setQuizMode(s.quizMode ?? 'subjective')
     setChoices(Array.isArray(s.choices) ? s.choices : [])
     setProgress(s.progress ?? 0)
@@ -1739,18 +1741,21 @@ function restoreAppSnapshot(options = {}) {
   const [showToast, setShowToast] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
 
-  const showAppToast = (message) => {
+  const [toastPosition, setToastPosition] = useState('bottom')
+  const appToastTimer = useRef(null)
 
+  useEffect(() => {
+    return () => clearTimeout(appToastTimer.current)
+  }, [])
+
+  const showAppToast = (message, duration = 1600, position = 'bottom') => {
+    setToastPosition(position)
+    clearTimeout(appToastTimer.current)
     setToastMessage(message)
-
     setShowToast(true)
-
-    setTimeout(() => {
-
+    appToastTimer.current = setTimeout(() => {
       setShowToast(false)
-
-    }, 1600)
-
+    }, duration)
   }
   const [selectedSuggestion, setSelectedSuggestion] = useState(-1)
   const [profileStats, setProfileStats] = useState(null)
@@ -1758,6 +1763,8 @@ function restoreAppSnapshot(options = {}) {
   const THEME_MODES = MODES.filter(m => m.type === 'theme')
   const [screen, setScreen] = useState('intro')
   const reviewRoundCounted = useRef(false)
+  const perfectRewardLock = useRef(false)
+  const [perfectReward, setPerfectReward] = useState(null)
   const reviewHomePending = useRef(false)
   useEffect(() => {
     if (screen !== 'grade' || !reviewHomePending.current || networkBlocked || showSettings || settingsPage) return
@@ -2058,7 +2065,9 @@ function restoreAppSnapshot(options = {}) {
       trophyRedeeming, trophyWallet.status,
       trophyData.status, trophyRetry])
 
-  async function redeemTrophy(benefitType) {
+  async function redeemTrophy(benefitType, currency = 'real') {
+    if (!Capacitor.isNativePlatform()) return false
+    if (!['real', 'fake'].includes(currency)) return false
     if (!authUser?.id || !walletReady ||
         trophyRedeemLock.current || networkBlocked) return false
 
@@ -2070,13 +2079,16 @@ function restoreAppSnapshot(options = {}) {
       const result = await saveOnce(
         supabase,
         userId,
-        'trophy_redeem',
+        currency === 'fake'
+          ? 'fake_trophy_redeem'
+          : 'trophy_redeem',
         { benefit_type: benefitType }
       )
 
       if (!result?.success) {
         const messages = {
           INSUFFICIENT_TROPHIES: '트로피가 부족합니다.',
+          INSUFFICIENT_FAKE_TROPHIES: '모형 트로피가 부족합니다.',
           BENEFIT_ALREADY_ACTIVE: '이미 혜택을 이용 중입니다.',
           LIVES_ALREADY_FULL: '이미 생명이 가득 차 있습니다.',
           ALREADY_EXPANDED: '이미 최대 생명이 20개입니다.',
@@ -2136,7 +2148,9 @@ function restoreAppSnapshot(options = {}) {
           : u
       ))
 
-      showAppToast('트로피 교환 완료')
+      showAppToast(currency === 'fake'
+        ? '모형 트로피 교환 완료'
+        : '트로피 교환 완료')
       return {
         success: true,
         lives: Number(latest.lives),
@@ -2167,27 +2181,7 @@ function restoreAppSnapshot(options = {}) {
   }, [trophyStorageKey])
   const trophyTotal = Number(trophyData.total)
 
-  // TROPHY_ACQUISITION_QA_START
-  const trophyAcquisitionQaDone = useRef(false)
 
-  useEffect(() => {
-    if (process.env.NEXT_PUBLIC_TROPHY_QA !== '1' ||
-        !Capacitor.isNativePlatform() ||
-        !['ac3e7934-2f87-47e0-8df2-c9d7634ab115'].includes(authUser?.id) ||
-        !trophyReady ||
-        !trophyStorageKey ||
-        seenTrophies?.key !== trophyStorageKey ||
-        trophyAcquisitionQaDone.current ||
-        trophyTotal < 2) return
-
-    trophyAcquisitionQaDone.current = true
-    setSeenTrophies({
-      key: trophyStorageKey,
-      count: trophyTotal - 2
-    })
-  }, [authUser?.id, trophyReady, trophyStorageKey,
-      trophyTotal, seenTrophies])
-  // TROPHY_ACQUISITION_QA_END
 
   const newTrophyCount =
     trophyReady &&
@@ -2209,6 +2203,72 @@ function restoreAppSnapshot(options = {}) {
       count
     })
   }
+  const fakeTrophyStorageKey = trophyStorageKey
+    ? `${trophyStorageKey}_fake_v1`
+    : null
+
+  const fakeTrophyTotal = Number(walletData?.earned_fake_trophies)
+  const [seenFakeTrophies, setSeenFakeTrophies] = useState(null)
+
+  useEffect(() => {
+    if (!fakeTrophyStorageKey) {
+      setSeenFakeTrophies(null)
+      return
+    }
+
+    if (!walletReady ||
+        walletData?.earned_fake_trophies == null ||
+        !Number.isFinite(fakeTrophyTotal)) return
+
+    if (seenFakeTrophies?.key === fakeTrophyStorageKey) {
+      if (seenFakeTrophies.count > fakeTrophyTotal) {
+        confirmFakeTrophyAcquisition(fakeTrophyTotal)
+      }
+      return
+    }
+
+    let count = fakeTrophyTotal
+
+    try {
+      const stored = localStorage.getItem(fakeTrophyStorageKey)
+
+      if (stored !== null &&
+          Number.isFinite(Number(stored)) &&
+          Number(stored) >= 0) {
+        count = Math.min(Number(stored), fakeTrophyTotal)
+      }
+
+      localStorage.setItem(fakeTrophyStorageKey, String(count))
+    } catch {}
+
+    setSeenFakeTrophies({
+      key: fakeTrophyStorageKey,
+      count
+    })
+  }, [fakeTrophyStorageKey, fakeTrophyTotal,
+      walletReady, seenFakeTrophies])
+
+  const newFakeTrophyCount =
+    walletReady &&
+    walletData?.earned_fake_trophies != null &&
+    seenFakeTrophies?.key === fakeTrophyStorageKey &&
+    Number.isFinite(fakeTrophyTotal)
+      ? Math.max(0, fakeTrophyTotal - seenFakeTrophies.count)
+      : 0
+
+  function confirmFakeTrophyAcquisition(count) {
+    if (!fakeTrophyStorageKey || !Number.isFinite(count)) return
+
+    try {
+      localStorage.setItem(fakeTrophyStorageKey, String(count))
+    } catch {}
+
+    setSeenFakeTrophies({
+      key: fakeTrophyStorageKey,
+      count
+    })
+  }
+
   const missionStorageKey = trophyStorageKey ? `${trophyStorageKey}_missions_v1` : null
   const [seenMissions, setSeenMissions] = useState(null)
   const [visibleMissionAlerts, setVisibleMissionAlerts] = useState({ key: null, ids: [] })
@@ -3215,23 +3275,6 @@ if (!activeUser) {
   }
 }
 
-    // TROPHY_QA_START: 정식 배포 전 제거
-    if (
-      process.env.NEXT_PUBLIC_TROPHY_QA === '1' &&
-      Capacitor.isNativePlatform() &&
-      ['ac3e7934-2f87-47e0-8df2-c9d7634ab115'].includes(user.id)
-    ) {
-      await saveOnce(supabase, user.id, 'lives', { lives: 2 })
-
-      activeUser = {
-        ...activeUser,
-        lives: 2,
-        isDead: false
-      }
-
-      console.log('[TROPHY QA] Lives reset to 2')
-    }
-    // TROPHY_QA_END
 
     // 선택된 프로필 적용
     setUsers([activeUser])
@@ -4828,6 +4871,157 @@ async function showRewardedLifeAd() {
   })
 }
 
+async function purchaseFakeTrophies() {
+  if (!Capacitor.isNativePlatform()) return { status: 'unavailable' }
+  if (!authUser?.id || networkBlocked || isAdShowingRef.current) {
+    return { status: 'unavailable' }
+  }
+
+  const userId = authUser.id
+  const platform = Capacitor.getPlatform()
+
+  if (!['ios', 'android'].includes(platform)) {
+    return { status: 'unavailable' }
+  }
+
+  isAdShowingRef.current = true
+  stopBgm()
+
+  let requestId = null
+  let rewarded = false
+  let adShown = false
+  const listeners = []
+
+  try {
+    const { data, error } = await supabase
+      .rpc('cineclue_begin_fake_trophy_ad', {
+        p_platform: platform
+      })
+      .abortSignal(AbortSignal.timeout(8000))
+
+    if (error || !data) {
+      throw error || new Error('Missing ad request')
+    }
+
+    requestId = data
+
+    const { data: session } = await supabase.auth.getSession()
+    if (session?.session?.user?.id !== userId) {
+      return { status: 'unavailable' }
+    }
+
+    await new Promise(async (resolve, reject) => {
+      let settled = false
+
+      const finish = error => {
+        if (settled) return
+        settled = true
+        if (error) reject(error)
+        else resolve()
+      }
+
+      try {
+        listeners.push(await AdMob.addListener(
+          RewardAdPluginEvents.Rewarded,
+          () => { rewarded = true }
+        ))
+
+        listeners.push(await AdMob.addListener(
+          RewardAdPluginEvents.Showed,
+          () => { adShown = true }
+        ))
+
+        listeners.push(await AdMob.addListener(
+          RewardAdPluginEvents.Dismissed,
+          () => finish()
+        ))
+
+        listeners.push(await AdMob.addListener(
+          RewardAdPluginEvents.FailedToShow,
+          () => finish(new Error('Ad failed to show'))
+        ))
+
+        await AdMob.prepareRewardVideoAd({
+          adId: platform === 'ios'
+            ? 'ca-app-pub-9833499589161859/3196500084'
+            : 'ca-app-pub-9833499589161859/3004928396',
+          npa: platform === 'ios',
+          ssv: {
+            userId: userId,
+            customData: requestId
+          }
+        })
+
+        await AdMob.showRewardVideoAd()
+
+      } catch (error) {
+        finish(error)
+      }
+    })
+
+  } catch (error) {
+    console.error('[Fake trophy ad]', error)
+    if (!adShown && !rewarded) {
+      return { status: 'error' }
+    }
+
+  } finally {
+    await Promise.allSettled(
+      listeners.map(listener => listener.remove())
+    )
+
+    isAdShowingRef.current = false
+    recoverAudioAfterAd()
+    resumeBgmByScreen()
+  }
+
+  if (!requestId) return { status: 'error' }
+
+  // The client reward event never grants trophies.
+  // Only a verified server record can confirm the reward.
+  const attempts = rewarded ? 15 : 2
+
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const { data: session } = await supabase.auth.getSession()
+
+      if (session?.session?.user?.id !== userId) {
+        return { status: 'pending' }
+      }
+
+      const { data, error } = await supabase
+        .rpc('cineclue_fake_trophy_ad_status', {
+          p_request_id: requestId
+        })
+        .abortSignal(AbortSignal.timeout(5000))
+
+      if (!error && data?.verified === true) {
+        setTrophyRetry(v => v + 1)
+
+        return {
+          status: 'verified',
+          granted: Number(data.granted),
+          available: Number(data.available_fake_trophies)
+        }
+      }
+
+    } catch (error) {
+      console.warn('[Fake trophy status]', error)
+    }
+
+    if (i < attempts - 1) {
+      await new Promise(resolve => setTimeout(resolve, 2000))
+    }
+  }
+
+  setTrophyRetry(v => v + 1)
+
+  return {
+    status: rewarded ? 'pending' : 'cancelled'
+  }
+}
+
+
 async function handleShowAnswers() {
   if (!Capacitor.isNativePlatform()) { requireMobileApp(); return }
   const hiddenMovies = results.filter(r => r.correct !== true && r.id != null && !showAnswers.includes(r.id))
@@ -5545,6 +5739,8 @@ const goNextCastingQuiz = () => {
     }
 
       reviewRoundCounted.current = false
+      perfectRewardLock.current = false
+      setPerfectReward(null)
       setPool(updated)
       setQuestionReady(true)
       setQi(0)
@@ -5822,6 +6018,7 @@ const goNextCastingQuiz = () => {
         setResults(r => [...r, {
           ...m,
           correct: true,
+          wrongAttempts: wrongCount,
           // Capture mission membership before the result/achievement refresh.
           missionPoster: Capacitor.isNativePlatform() && trophyReady &&
             trophyData.rows.some(mission => mission.mission_type === 'movie_set' &&
@@ -6242,18 +6439,31 @@ useEffect(() => {
         }
 
       const currentRound = results.slice(-5)
+      if (perfectRewardLock.current) return
+      perfectRewardLock.current = true
+
       const isPerfect =
+        pool.length === 5 &&
         currentRound.length === 5 &&
-        currentRound.every(r => r.correct)
-      if (isPerfect && instantAnswerRemaining() === 0) {
+        currentRound.every(r =>
+          r.correct === true && r.wrongAttempts === 0
+        ) &&
+        instantAnswerRemaining() === 0
+
+      setPerfectReward(isPerfect ? { lifeAdded: false } : null)
+
+      if (isPerfect) {
         const user = users.find(u => u.charId === selChar)
         const prevLives = user?.lives ?? 20
-        const maxLives = Number(walletData?.max_lives) === 10 ? 10 : 20
+        const configuredMaxLives = Number(walletData?.max_lives)
+        const maxLives = [10, 15, 20].includes(configuredMaxLives)
+          ? configuredMaxLives
+          : prevLives
 
         if (prevLives < maxLives) {
           const nextLivesForDb = Math.min(prevLives + 1, maxLives)
 
-          setPendingLifeDelta(1)
+          setPerfectReward({ lifeAdded: true })
 
           setUsers(prev => {
             const updated = prev.map(u =>
@@ -7004,7 +7214,10 @@ useEffect(() => {
 
       {screen === 'videoShop' && (
         <div style={{position:'fixed', inset:0, zIndex:100, overflow:'auto', background:'#17100d'}}>
-          <VideoShop onClose={() => irisSwitch(() => setScreen('grade'))} />
+          <VideoShop
+            onClose={() => irisSwitch(() => setScreen('grade'))}
+            onPurchaseFakeTrophies={purchaseFakeTrophies}
+          />
         </div>
       )}
 
@@ -7147,6 +7360,7 @@ useEffect(() => {
       {screen === 'result' && (
 
         <ResultScreen
+          perfectReward={perfectReward}
           onOpenRanking={() => openRanking('result')}
           users={users}
           selChar={selChar}
@@ -7255,6 +7469,8 @@ useEffect(() => {
           onRedeem={redeemTrophy}
           redeeming={trophyRedeeming}
           newTrophyCount={newTrophyCount}
+          newFakeTrophyCount={newFakeTrophyCount}
+          onFakeAcquisitionComplete={confirmFakeTrophyAcquisition}
           onAcquisitionComplete={confirmTrophyAcquisition}
           selChar={selChar}
           CharAvatar={CharAvatar}
@@ -7475,7 +7691,8 @@ useEffect(() => {
 
           left: '50%',
 
-          bottom: 90,
+          top: toastPosition === 'top' ? '18%' : undefined,
+          bottom: toastPosition === 'top' ? undefined : 90,
 
           transform: 'translateX(-50%)',
 
@@ -7499,7 +7716,12 @@ useEffect(() => {
 
           textAlign: 'center',
 
-          whiteSpace: 'pre-line'
+          whiteSpace: 'pre-line',
+          width: toastPosition === 'top' ? 'max-content' : undefined,
+          maxWidth: toastPosition === 'top' ? '90vw' : undefined,
+          boxSizing: 'border-box',
+          wordBreak: toastPosition === 'top' ? 'keep-all' : undefined,
+          pointerEvents: 'none'
 
         }}>
 

@@ -728,7 +728,7 @@ export default function SettingsMenu(props) {
                             {item.label}
                           </span>
 
-                          <span style={{
+                          <span className="ui-center-button" style={{
                             borderRadius: 20,
                             padding: '4px 6px',
                             fontSize: 10,
@@ -736,7 +736,7 @@ export default function SettingsMenu(props) {
                             background: item.on ? '#a77920' : '#777',
                             color: '#fff'
                           }}>
-                            {item.on == null ? '…' : item.on ? 'ON' : 'OFF'}
+                            <span className="ui-button-label">{item.on == null ? '…' : item.on ? 'ON' : 'OFF'}</span>
                           </span>
                         </button>
                       </div>
